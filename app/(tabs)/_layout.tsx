@@ -28,7 +28,7 @@ export default function TabLayout(){
     tabBarInactiveTintColor:colors.muted2,
     tabBarLabelStyle:{fontSize:9,fontWeight:"900",letterSpacing:.4},
     tabBarIcon:({color,size,focused})=>
-      <Ionicons name={icons[route.name]??"ellipse"} size={focused?23:size} color={color}/>
+      <Ionicons name={icons[route.name]??"ellipse"} size={focused?23:size} color={color as any}/>
   })}>
     <Tabs.Screen name="index" options={{title:"Cockpit"}}/>
     <Tabs.Screen name="markets" options={{title:"Markets"}}/>
