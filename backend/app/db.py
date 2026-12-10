@@ -215,9 +215,14 @@ def ensure_schema():
             user_agent TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            revoked_at TIMESTAMPTZ
+            revoked_at TIMESTAMPTZ,
+            refresh_token_hash TEXT,
+            refresh_prev_hash TEXT,
+            refresh_expires_at TIMESTAMPTZ
         )""",
         """CREATE INDEX IF NOT EXISTS user_sessions_user_idx ON user_sessions(user_id, created_at DESC)""",
+        """CREATE INDEX IF NOT EXISTS user_sessions_refresh_idx ON user_sessions(refresh_token_hash) WHERE refresh_token_hash IS NOT NULL""",
+        """CREATE INDEX IF NOT EXISTS user_sessions_refresh_prev_idx ON user_sessions(refresh_prev_hash) WHERE refresh_prev_hash IS NOT NULL""",
         """CREATE INDEX IF NOT EXISTS signals_user_created_idx ON signals(user_id, created_at DESC)""",
         """CREATE INDEX IF NOT EXISTS signals_recent_lookup_idx ON signals(user_id, symbol, action, created_at DESC)""",
         """CREATE INDEX IF NOT EXISTS positions_user_status_idx ON positions(user_id, status, opened_at DESC)""",
@@ -235,6 +240,11 @@ def ensure_schema():
     # CREATE TABLE IF NOT EXISTS does not add columns to an existing table.
     migration_statements = [
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS refresh_token_hash TEXT",
+        "ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS refresh_prev_hash TEXT",
+        "ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS refresh_expires_at TIMESTAMPTZ",
+        "CREATE INDEX IF NOT EXISTS user_sessions_refresh_idx ON user_sessions(refresh_token_hash) WHERE refresh_token_hash IS NOT NULL",
+        "CREATE INDEX IF NOT EXISTS user_sessions_refresh_prev_idx ON user_sessions(refresh_prev_hash) WHERE refresh_prev_hash IS NOT NULL",
         "ALTER TABLE trade_journal ADD COLUMN IF NOT EXISTS broker_ticket TEXT",
         "ALTER TABLE trade_journal ADD COLUMN IF NOT EXISTS exit_price NUMERIC",
         "ALTER TABLE trade_journal ADD COLUMN IF NOT EXISTS context JSONB NOT NULL DEFAULT '{}'::jsonb",

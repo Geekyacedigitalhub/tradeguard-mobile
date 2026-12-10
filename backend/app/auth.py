@@ -16,6 +16,9 @@ SESSION_TTL_DEFAULT = 7 * 24 * 60 * 60   # 7 days for newly minted tokens
 SESSION_TTL_MIN = 10 * 60                # never shorter than 10 minutes
 SESSION_TTL_MAX = 30 * 24 * 60 * 60      # never longer than the legacy 30 days
 
+# Refresh tokens outlive access tokens and slide forward on every rotation.
+REFRESH_TTL = 30 * 24 * 60 * 60          # 30 days from last rotation
+
 def _parse_session_ttl(raw: str | None) -> int:
     """SESSION_TTL_SECONDS env override, clamped to [10 min, 30 days]."""
     if raw is None or not str(raw).strip():
@@ -35,6 +38,15 @@ def _b64(data: bytes) -> str:
 
 def _unb64(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+def create_refresh_token() -> str:
+    """Opaque256-bit refresh credential; only its SHA-256 is stored server-side."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)

@@ -19,6 +19,7 @@ export default function Auth() {
     try {
       const result = mode==="login" ? await api.login({email,password}) : await api.register({email,password,display_name:name||undefined});
       await api.saveToken(result.token);
+      await api.saveRefresh(result.refresh_token);
       router.replace("/(tabs)");
     } catch(e:any) {
       Alert.alert("TradeGuard", e?.message || "Authentication failed");
