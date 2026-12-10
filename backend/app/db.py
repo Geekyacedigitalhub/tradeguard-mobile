@@ -203,6 +203,21 @@ def ensure_schema():
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (symbol, timeframe, candle_time)
         )""",
+        """CREATE TABLE IF NOT EXISTS auth_throttle (
+            id BIGSERIAL PRIMARY KEY,
+            throttle_key TEXT NOT NULL,
+            failed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""",
+        """CREATE INDEX IF NOT EXISTS auth_throttle_key_idx ON auth_throttle(throttle_key, failed_at)""",
+        """CREATE TABLE IF NOT EXISTS user_sessions (
+            id TEXT PRIMARY KEY,
+            user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            user_agent TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            revoked_at TIMESTAMPTZ
+        )""",
+        """CREATE INDEX IF NOT EXISTS user_sessions_user_idx ON user_sessions(user_id, created_at DESC)""",
         """CREATE INDEX IF NOT EXISTS signals_user_created_idx ON signals(user_id, created_at DESC)""",
         """CREATE INDEX IF NOT EXISTS signals_recent_lookup_idx ON signals(user_id, symbol, action, created_at DESC)""",
         """CREATE INDEX IF NOT EXISTS positions_user_status_idx ON positions(user_id, status, opened_at DESC)""",
@@ -219,6 +234,7 @@ def ensure_schema():
     # Lightweight migrations for databases created by earlier TradeGuard builds.
     # CREATE TABLE IF NOT EXISTS does not add columns to an existing table.
     migration_statements = [
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE trade_journal ADD COLUMN IF NOT EXISTS broker_ticket TEXT",
         "ALTER TABLE trade_journal ADD COLUMN IF NOT EXISTS exit_price NUMERIC",
         "ALTER TABLE trade_journal ADD COLUMN IF NOT EXISTS context JSONB NOT NULL DEFAULT '{}'::jsonb",

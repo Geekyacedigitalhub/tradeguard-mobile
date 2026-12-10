@@ -5,6 +5,7 @@ from .market_data import candles_for
 from .strategy import backtest_multi_timeframe
 from .intelligence import validation_summary, market_intelligence
 from .technical_engine import deep_market_analysis
+from .execution_explanation import build_execution_assessment
 
 router=APIRouter(prefix="/v1/strategy",tags=["strategy"])
 
@@ -78,9 +79,11 @@ async def live_strategy(symbol:str="EURUSD",user=Depends(current_user)):
         # duplicate deep-analysis work for the same user/symbol.
         from .main import multi_timeframe_analysis
         result=await multi_timeframe_analysis(symbol,str(user["id"]))
+        execution=build_execution_assessment(result,user_id=str(user["id"]),connection_factory=connection)
         return {
             "symbol":symbol,
             "signal":result,
+            "execution":execution,
             "intelligence":result.get("intelligence"),
             "deep_analysis":result.get("deep_analysis"),
         }

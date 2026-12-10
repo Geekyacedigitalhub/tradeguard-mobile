@@ -605,12 +605,9 @@ async def ctrader_account(user=Depends(current_user)):
 @router.websocket("/market-stream")
 async def ctrader_market_stream(websocket: WebSocket):
     """Stream real cTrader spot events for the user's selected account."""
-    token = websocket.query_params.get("token")
     try:
-        if not token:
-            raise ValueError("missing token")
-        from .auth import _decode_token
-        user_id = str(_decode_token(token))
+        from .auth import resolve_stream_user
+        user_id = str(resolve_stream_user(websocket.query_params))
     except Exception:
         await websocket.close(code=1008, reason="Invalid authentication token")
         return

@@ -5,7 +5,9 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
-from .auth import _decode_token, current_user
+from .trading_sessions import router as trading_session_router
+from .risk_ack import risk_profile_block_reason, router as risk_ack_router
+from .auth import current_user
 from .auth_api import router as auth_router
 from .notifications_api import router as notifications_router, send_push, notification_event
 from .bridge_api import router as bridge_router
@@ -274,6 +276,17 @@ async def auto_trade_cycle():
                                 "symbol":signal_symbol,
                                 "action":signal.get("signal"),
                                 "reason":"No cTrader account is selected; no order was queued.",
+                            })
+                            continue
+                        # One-time high-risk profile acknowledgement: amplified
+                        # multipliers (>1.0) must never reach the queue before
+                        # the user has confirmed the profile once in Autopilot.
+                        ack_block = risk_profile_block_reason(str(user_id), risk_multiplier, connect=connection)
+                        if ack_block:
+                            notification_event(user_id,"notification_trade_execution_blocked",{
+                                "symbol":signal_symbol,
+                                "action":signal.get("signal"),
+                                "reason":ack_block,
                             })
                             continue
                         command_id=queue_bridge_command(
@@ -559,6 +572,8 @@ async def lifespan(app):
 
 app=FastAPI(title="TradeGuard API",version="0.6.0",lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(trading_session_router)
+app.include_router(risk_ack_router)
 app.include_router(notifications_router)
 app.include_router(bridge_router)
 app.include_router(ctrader_oauth_router)
@@ -725,11 +740,9 @@ async def live_ticks(
 
 @app.websocket("/v1/market-stream")
 async def market_stream(websocket:WebSocket):
-    token=websocket.query_params.get("token")
     try:
-        if not token:
-            raise ValueError("missing token")
-        user_id=_decode_token(token)
+        from .auth import resolve_stream_user
+        user_id=resolve_stream_user(websocket.query_params)
     except Exception:
         await websocket.close(code=1008,reason="Invalid authentication token")
         return

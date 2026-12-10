@@ -23,6 +23,7 @@ def rsi(values,n=14):
     ag=sum(gains[:n])/n; al=sum(losses[:n])/n
     for i in range(n,len(gains)):
         ag=(ag*(n-1)+gains[i])/n; al=(al*(n-1)+losses[i])/n
+    if ag == 0 and al == 0: return 50.0
     return 100.0 if al==0 else 100-(100/(1+ag/al))
 
 def atr(c,n=14):
@@ -62,8 +63,16 @@ def cci(c,n=20):
     md=sum(abs(x-mean) for x in tp)/n
     return 0.0 if md==0 else (tp[-1]-mean)/(0.015*md)
 
+def _wilder_smooth(values,n):
+    """Wilder RMA: seed with the simple average of the first n values."""
+    out=[];acc=sum(values[:n])/n;out.append(acc)
+    for v in values[n:]:
+        acc=acc*(n-1)/n+v/n;out.append(acc)
+    return out
+
 def adx(c,n=14):
-    if len(c)<n+2:return {"adx":0.0,"plus_di":0.0,"minus_di":0.0}
+    """Wilder-smoothed ADX with smoothed +DI/-DI (not a raw last-window DX)."""
+    if len(c)<2*n:return {"adx":0.0,"plus_di":0.0,"minus_di":0.0}
     trs=[];plus=[];minus=[]
     for i in range(1,len(c)):
         h,l,ph,pl,pc=float(c[i].high),float(c[i].low),float(c[i-1].high),float(c[i-1].low),float(c[i-1].close)
@@ -71,10 +80,21 @@ def adx(c,n=14):
         up=h-ph;down=pl-l
         plus.append(up if up>down and up>0 else 0.0)
         minus.append(down if down>up and down>0 else 0.0)
-    tr=sum(trs[-n:]);p=sum(plus[-n:]);m=sum(minus[-n:])
-    if tr==0:return {"adx":0.0,"plus_di":0.0,"minus_di":0.0}
-    pdi=100*p/tr;mdi=100*m/tr;dx=100*abs(pdi-mdi)/max(pdi+mdi,1e-12)
-    return {"adx":dx,"plus_di":pdi,"minus_di":mdi}
+    if len(trs)<n:return {"adx":0.0,"plus_di":0.0,"minus_di":0.0}
+    str_= _wilder_smooth(trs,n);sp=_wilder_smooth(plus,n);sm=_wilder_smooth(minus,n)
+    dxs=[]
+    for tr,p,m in zip(str_,sp,sm):
+        if tr<=0:dxs.append(0.0);continue
+        pdi=100*p/tr;mdi=100*m/tr
+        dxs.append(100*abs(pdi-mdi)/(pdi+mdi) if pdi+mdi>0 else 0.0)
+    if len(dxs)<n:return {"adx":0.0,"plus_di":0.0,"minus_di":0.0}
+    adx_val=sum(dxs[:n])/n
+    for dx in dxs[n:]:
+        adx_val=adx_val*(n-1)/n+dx/n
+    tr_last=str_[-1]
+    pdi=100*sp[-1]/tr_last if tr_last>0 else 0.0
+    mdi=100*sm[-1]/tr_last if tr_last>0 else 0.0
+    return {"adx":adx_val,"plus_di":pdi,"minus_di":mdi}
 
 def roc(values,n=12):
     if len(values)<=n:return 0.0
@@ -164,7 +184,9 @@ def analyze(c):
         "divergence":_divergence(c),"reasons":reasons[:8],
         "indicators":{
             "sma20":round(sma(values,20),8),"sma50":round(sma(values,50),8),
-            "ema20":round(e20,8),"ema50":round(e50,8),"ema200":round(e200,8),
+            "ema20":round(e20,8),"ema50":round(e50,8),
+            "ema200":round(e200,8) if len(values)>=200 else None,
+            "ema200_available":len(values)>=200,
             "rsi14":round(r,2),"macd":round(mline,8),"macd_signal":round(msignal,8),"macd_hist":round(mhist,8),
             "bb_middle":round(mid,8),"bb_upper":round(upper,8),"bb_lower":round(lower,8),
             "atr14":round(a,8),"adx14":round(d["adx"],2),"plus_di":round(d["plus_di"],2),"minus_di":round(d["minus_di"],2),
@@ -256,15 +278,20 @@ def _regime_detail(candles):
     current=values[-1]
     e20=ema(values,20)
     e50=ema(values,50)
-    e200=ema(values,200)
+    has200=len(values)>=200
+    e200=ema(values,200) if has200 else None
     d=adx(candles)
     a=atr(candles)
     atr_pct=a/max(abs(current),1e-12)*100
+    # Without 200 candles the EMA200 line does not exist; classify from
+    # EMA20/50 instead of substituting the mean of the available window.
+    bull=current>e20>e50 and (not has200 or current>e200)
+    bear=current<e20<e50 and (not has200 or current<e200)
     if d["adx"]<18:
         regime="RANGE"
-    elif current>e20>e50>e200 and d["plus_di"]>d["minus_di"]:
+    elif bull and d["plus_di"]>d["minus_di"]:
         regime="BULL_TREND"
-    elif current<e20<e50<e200 and d["minus_di"]>d["plus_di"]:
+    elif bear and d["minus_di"]>d["plus_di"]:
         regime="BEAR_TREND"
     else:
         regime="TRANSITION"
@@ -279,6 +306,7 @@ def _regime_detail(candles):
     return {
         "regime":regime,
         "trend_strength":"STRONG" if d["adx"]>=25 else "MODERATE" if d["adx"]>=18 else "WEAK",
+        "ema200_available":has200,
         "adx":round(d["adx"],2),
         "plus_di":round(d["plus_di"],2),
         "minus_di":round(d["minus_di"],2),
@@ -294,14 +322,17 @@ def _evidence_direction(candles):
     d=adx(candles)
     e20=ema(values,20)
     e50=ema(values,50)
-    e200=ema(values,200)
+    has200=len(values)>=200
+    e200=ema(values,200) if has200 else None
     r=rsi(values)
     mline,msignal,_=macd(values)
     direction=0
     votes=0
-    if values[-1]>e20>e50>e200:
+    bull=values[-1]>e20>e50 and (not has200 or values[-1]>e200)
+    bear=values[-1]<e20<e50 and (not has200 or values[-1]<e200)
+    if bull:
         direction=1; votes+=2
-    elif values[-1]<e20<e50<e200:
+    elif bear:
         direction=-1; votes+=2
     if direction and ((direction==1 and d["plus_di"]>d["minus_di"]) or (direction==-1 and d["minus_di"]>d["plus_di"])):
         votes+=1
