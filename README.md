@@ -187,13 +187,15 @@ Session revocation — 2026-12-10
 
 Dependency hardening — 2026-12-10
 
-- Scoped npm `overrides` for `decode-uri-component` (0.5.1), `postcss` (8.5.34)
-  and `tar` (8.1.7) clear the critical and all but one high advisory without
-  `npm audit fix --force`; typecheck, web export, and CJS `require("tar")` were
-  re-verified after the changes.
-- One build-time high advisory remains (`image-size` 1.2.1): fixed versions
-  require 2.x, which breaks Metro bundling on Expo 54. Resolve it via a
-  supported Expo upgrade, not a forced override.
+- Scoped npm `overrides` for `decode-uri-component` (0.5.1) and `postcss`
+  (8.5.34) clear the critical and several high advisories without
+  `npm audit fix --force`. A `tar` override was tried and reverted: it broke
+  `expo prebuild` (caught by CI), so tar stays at 7.5.24 with `@expo/cli`.
+- Two build-time highs remain (`image-size` 1.2.1 and `tar` 7.5.24): both are
+  fixed only by versions incompatible with the Expo 54 toolchain. Resolve them
+  via a supported Expo upgrade, not forced overrides. Re-run
+  `npx expo prebuild -p android` after dependency changes — web export alone
+  does not exercise template extraction.
 
 Market-stream credentials — 2026-12-10
 
