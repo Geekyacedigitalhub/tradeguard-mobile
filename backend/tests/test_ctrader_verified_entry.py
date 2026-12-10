@@ -1,6 +1,7 @@
 import math
 import time
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 
 from app.ctrader_verified_entry import (
@@ -269,6 +270,11 @@ class ClientOrderIdTests(unittest.TestCase):
 
 
 class VerifiedEntryWorkerFlowTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        session = patch("app.ctrader_worker.entry_session_block_reason", return_value=None)
+        session.start()
+        self.addCleanup(session.stop)
+
     async def test_confirmed_open_when_broker_reports_matching_position(self):
         from app.ctrader_worker import execute_verified_ctrader_entry
 
@@ -318,6 +324,22 @@ class VerifiedEntryWorkerFlowTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result["status"], "submitted_unconfirmed")
         self.assertEqual(len(manager.orders), 1)
+
+    async def test_session_refusal_or_storage_failure_never_submits(self):
+        from app.ctrader_worker import execute_verified_ctrader_entry
+        for failure in ("outside UTC entry window", RuntimeError("policy unavailable")):
+            manager = FakeManager(deposit_asset_id=2)
+            options = {"side_effect": failure} if isinstance(failure, Exception) else {"return_value": failure}
+            with patch("app.ctrader_worker.entry_session_block_reason", **options), self.assertRaises(RuntimeError):
+                await execute_verified_ctrader_entry(
+                    manager=manager, command_id=8, user_id="user-1", account_id=123,
+                    environment="demo",
+                    payload={"symbol":"EURUSD", "side":"BUY", "entry":1.1,
+                             "stop_loss":1.09, "take_profit":1.12, "risk_amount":10.0,
+                             "account_id":123, "environment":"demo"},
+                    access_token="token",
+                )
+            self.assertEqual(manager.orders, [])
 
     async def test_unverified_symbol_never_reaches_the_order_call(self):
         from app.ctrader_worker import execute_verified_ctrader_entry

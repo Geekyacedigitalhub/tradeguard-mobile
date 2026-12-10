@@ -8,7 +8,7 @@ TradeGuard is a React Native + Expo trading control center with a FastAPI cloud 
 - **Database:** PostgreSQL
 - **Broker integration:** cTrader Open API OAuth + cloud connection
 - **Market stream:** authenticated WebSocket backed by cTrader spot subscriptions
-- **Risk gates:** server-side validation, risk checks, and demo-only automated order path
+- **Risk gates:** server-side validation, risk checks, broker-verified FX sizing, and capped Live execution
 - **CI:** GitHub Actions runs mobile TypeScript checks and backend compilation
 
 ## Build an Android APK locally on Windows
@@ -71,8 +71,8 @@ Token encryption currently derives its key from `JWT_SECRET`. Keep this value st
 
 ## Verification and safety
 - GitHub Actions checks compilation and TypeScript; a green workflow is not a substitute for connecting a real authorized cTrader account.
-- The live account is exposed for account viewing, but automated order execution is guarded to Demo accounts.
-- cTrader order processing requires a broker-validated `broker_volume`; the worker intentionally rejects entries when exact symbol/account sizing is not available. Do not remove this guard by guessing a lot size.
+- Current code supports Demo and capped Live FX execution; Live is not view-only. Broker-verified sizing, account binding, attached protection, and risk gates remain mandatory.
+- cTrader order processing builds broker-verified FX sizing evidence; the worker rejects entries when exact symbol/account sizing is unavailable. Do not remove this guard by guessing a lot size.
 - A running backend health endpoint confirms process availability only; it does not prove OAuth, streamed ticks, account balance refresh, or order placement work.
 
 ## Known gaps
@@ -92,3 +92,155 @@ Token encryption currently derives its key from `JWT_SECRET`. Keep this value st
 - PR #5 was closed unmerged because its account-currency enhancement could not be verified.
 
 Do not mark TradeGuard as complete until deployment revision, cTrader account/market-data integration, symbol-specific sizing, and Android verification have all passed.
+
+
+## Analysis and bot-readiness explanations — 2026-12-10
+
+The Strategy Lab now separates two questions: whether the **market evidence**
+supports a setup, and whether the **bot controls and trading session** would admit
+a new cTrader entry. Bot readiness reports ADMITTED, BLOCKED, or POLICY_REVIEW;
+it does not claim that the setup will profit or that execution has been tested.
+
+- Explanations use existing technical indicators, validation, and control state.
+  They are rules-based, not a new Olympbroker AI engine or proprietary algorithm.
+- Readiness checks account selection, bot/emergency state, and the user's session
+  policy. The independent cTrader worker still performs the authoritative final
+  checks, including broker sizing, attached protection, Live risk caps, account
+  binding, and policy reload immediately before submission.
+- Missing policy/account state is never presented as admitted. Analysis can run
+  while entry readiness is blocked. This endpoint is advisory; it does not start
+  the bot or submit an order.
+
+## High-risk profile acknowledgement — 2026-12-10
+
+- The adaptive profit profile (up to x100 on Demo) now requires a **one-time
+  acknowledgement** before any entry whose multiplier exceeds 1.0 is queued.
+  The multiplier values themselves are unchanged, and Live keeps its hard cap.
+- `GET/PUT /v1/bot/risk-acknowledgement` stores the affirmative confirmation in
+  the audit log; only `acknowledged: true` is accepted (HTTP 400 otherwise).
+- Enforcement sits in the single auto-execution queue chokepoint in
+  `auto_trade_cycle`, immediately before `queue_bridge_command`. Missing or
+  unreadable acknowledgement state fails closed (entry skipped + blocked
+  notification); storage errors propagate instead of authorising.
+- Autopilot shows an amber **ACKNOWLEDGEMENT REQUIRED** panel with an explicit
+  "I understand" button, or an ACKNOWLEDGED line once confirmed.
+
+Session lifetime — 2026-12-10
+
+- Newly minted session tokens expire after **7 days** by default (was 30).
+  Tune with `SESSION_TTL_SECONDS`; values are clamped to 10 minutes–30 days.
+- Tokens already issued keep the expiry baked into their `exp` claim until they
+  lapse or are revoked by logout-all / password change.
+- `backend/schema.sql` is now clearly marked **obsolete** — runtime
+  `app.db.ensure_schema()` is the authoritative schema; do not apply the old
+  singleton `bot_state` snapshot to a current database.
+
+Per-device sessions — 2026-12-10
+
+- New sign-ins mint a `jti` and a row in `user_sessions` (user-agent, created,
+  last-seen). `current_user` verifies the session row exists and is not revoked;
+  `last_seen_at` is refreshed at most once per 5 minutes.
+- `GET /v1/auth/sessions` lists active sessions with a "current" marker;
+  `DELETE /v1/auth/sessions/{id}` revokes one device (always user-scoped).
+- Settings gained an **Active Sessions** panel with per-device revoke.
+- Password change and logout-all revoke all session rows; login/register mint a
+  fresh one. Tokens issued before this upgrade have no `jti` and remain valid
+  until expiry or a version bump (they simply don't appear in the list).
+
+Password change — 2026-12-10
+
+- `POST /v1/auth/password` verifies the current password (throttled like login:
+  5 failures per email+IP per 5 minutes), requires a new password of 8+ characters
+  that differs from the current one, then updates the hash, bumps
+  `token_version` (revoking every other session), audits the event, and returns
+  a fresh token so this device stays signed in.
+- Settings gained a **Change Password** panel with masked inputs.
+- Corrected stale Settings copy: Live account selection now describes the actual
+  capped Live FX behaviour (2% per trade, 6% daily stop, 12% drawdown) instead of
+  claiming Live execution is disabled, and the safety panel no longer says
+  "DEMO-ONLY".
+
+Login throttling — 2026-12-10
+
+- Failed sign-in attempts are limited to **5 per email+IP per 5 minutes**
+  (sliding window, thread-safe, in-process); further attempts receive HTTP 429
+  with `Retry-After`, even with the correct password until the window expires.
+- A successful login clears the failure history for that key.
+- Failures are also persisted to the `auth_throttle` Postgres table (created by
+  the runtime schema), so **multiple backend instances share one budget**; the
+  in-memory limiter remains a per-process fast path. Expired rows are pruned on
+  write, and database errors fail open (the credential query itself cannot
+  succeed while the database is down).
+
+Session revocation — 2026-12-10
+
+- Session tokens now carry a per-user `token_version`; `POST /v1/auth/logout-all`
+  bumps it (with an audit event), immediately invalidating every previously
+  issued token. The Settings **Sign out** action calls it best-effort before
+  clearing the local token, so offline sign-out still works.
+- Legacy tokens without a version claim are treated as version 0 and keep
+  working until the first logout-all; logins mint tokens at the current version.
+- The column is added by the runtime `ensure_schema` migration
+  (`users.token_version`), so no manual migration is required.
+- Limitation: already-open WebSocket market streams are not cut mid-session;
+  they end on disconnect, and new connections fail immediately after revocation.
+
+Dependency hardening — 2026-12-10
+
+- Scoped npm `overrides` for `decode-uri-component` (0.5.1) and `postcss`
+  (8.5.34) clear the critical and several high advisories without
+  `npm audit fix --force`. A `tar` override was tried and reverted: it broke
+  `expo prebuild` (caught by CI), so tar stays at 7.5.24 with `@expo/cli`.
+- Two build-time highs remain (`image-size` 1.2.1 and `tar` 7.5.24): both are
+  fixed only by versions incompatible with the Expo 54 toolchain. Resolve them
+  via a supported Expo upgrade, not forced overrides. Re-run
+  `npx expo prebuild -p android` after dependency changes — web export alone
+  does not exercise template extraction.
+
+Market-stream credentials — 2026-12-10
+
+- WebSocket market streams now authenticate with short-lived, single-purpose
+  tickets (2 minutes) fetched from `GET /v1/auth/stream-ticket`, so the
+  long-lived API token no longer appears in WebSocket URLs or proxy/access logs.
+- Stream tickets are rejected by every API endpoint (`purpose` claim is blocked
+  in `_decode_token`), and are re-minted after each socket close or expiry.
+- The backend still accepts the legacy `token` query parameter for older app
+  builds during the release transition; remove it once updated clients are
+  widespread.
+
+Indicator correctness — 2026-12-10
+
+- ADX14 now uses Wilder smoothing for +DI/-DI and the DX series rather than a
+  single raw window reading; because thresholds were tuned on the old values,
+  Demo scans should be re-observed after deployment.
+- EMA200 is reported as null with an availability flag below 200 candles instead
+  of substituting the mean of the available window; trend classification falls
+  back to EMA20/50 until full history is present.
+- Flat-market RSI returns neutral 50 instead of 100.
+
+Trading-session upgrade — 2026-12-10
+
+The **Autopilot → Trading session · UTC** panel now configures new automated
+cTrader entries independently of signal scanning. Save distinct start/end UTC
+hours, starting weekdays (Monday=0), and allowed Demo/Live environments.
+The end hour is exclusive. Overnight windows belong to their starting weekday;
+for example Friday 22:00–02:00 includes Saturday until 01:59:59 UTC.
+
+- Disabled by default to preserve existing behavior; disabled means unrestricted
+  hours, **not** disabled trading. Enabling a window blocks environments not selected.
+- `GET/PUT /v1/bot/trading-session` requires authentication and persists user-scoped
+  settings in the existing `audit_events` table. No new schema migration is needed.
+- The cTrader entry worker reloads policy immediately before broker submission,
+  including for already-queued entries. Storage/validation failures block entry.
+- Windows never close existing positions, start the bot, change mode, enable AI
+  approval, or bypass sizing/protection/risk checks. Manual closes remain available.
+- Signals and analysis continue outside the window. Legacy MT5 entry paths are not
+  covered by this cTrader feature and should not be enabled alongside it.
+- Deploy the backend before the mobile/web update. The panel reports unavailable
+  settings against older backends rather than pretending a policy was saved.
+
+See [the audit and upgrade log](docs/AUDIT-2026-12-10.md) for all eleven
+upgrades, findings, and the release checklist. Outstanding blockers: Android
+signing-key rotation, one build-time dependency advisory (Expo upgrade), and
+deployment with broker-connected Demo observation. Older status notes above are
+historical, not verification of the current deployed revision.

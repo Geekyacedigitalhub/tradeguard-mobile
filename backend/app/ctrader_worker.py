@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .trading_sessions import entry_session_block_reason
+
 import asyncio
 import json
 import math
@@ -96,6 +98,9 @@ async def execute_verified_ctrader_entry(*, manager, command_id: int, user_id: s
 
     order_params = evidence["order_params"]
     client_order_id = entry_client_order_id(command_id)
+    session_block = entry_session_block_reason(user_id, environment, connect=connection)
+    if session_block:
+        raise RuntimeError(session_block)
     await manager.new_market_order(
         account_id,
         evidence["symbol_id"],

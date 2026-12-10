@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Alert,Linking,Pressable,ScrollView,StyleSheet,Text,View,AppState} from "react-native";
+import {ActivityIndicator,Alert,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View,AppState} from "react-native";
 import {router} from "expo-router";
 import {colors,radii} from "../../src/theme";
 import {Panel} from "../../src/components/Panel";
@@ -15,6 +15,13 @@ export default function Settings(){
  const [ctraderBusy,setCtraderBusy]=useState(false);
  const [detail,setDetail]=useState<any>(null);
  const [loadError,setLoadError]=useState("");
+ const [sessions,setSessions]=useState<any[]>([]);
+ const [sessionsError,setSessionsError]=useState("");
+ const [sessionsBusy,setSessionsBusy]=useState(false);
+ const [pwCurrent,setPwCurrent]=useState("");
+ const [pwNew,setPwNew]=useState("");
+ const [pwConfirm,setPwConfirm]=useState("");
+ const [pwBusy,setPwBusy]=useState(false);
  const [detailError,setDetailError]=useState("");
 
  const loadInFlight=useRef(false);
@@ -120,7 +127,7 @@ export default function Settings(){
    }
    setDetail(details);
    setDetailError("");
-   Alert.alert("cTrader account selected",result.environment==="demo"?"Demo account selected. In FULL AUTO mode, verified FX currency-pair entries execute automatically with broker-verified sizing; metals, indices, and crypto stay locked.":"Live account selected for account visibility. Automated Live orders remain disabled.");
+   Alert.alert("cTrader account selected",result.environment==="demo"?"Demo account selected. In FULL AUTO mode, verified FX currency-pair entries execute automatically with broker-verified sizing; metals, indices, and crypto stay locked.":"Live account selected. Live FX entries run only inside the hard cap (2% per trade, 6% daily stop, 12% drawdown) in FULL AUTO mode; metals, indices, and crypto stay locked.");
   }catch(e:any){
    if(screenMounted.current){
     setDetailError("The selected account snapshot could not be confirmed. Refresh the broker account before relying on displayed values.");
@@ -130,10 +137,48 @@ export default function Settings(){
   finally{if(screenMounted.current)setCtraderBusy(false);}
  }
 
+ const loadSessions=async()=>{
+  try{
+   const result=await api.sessions();
+   if(!screenMounted.current)return;
+   setSessions(result.sessions||[]);setSessionsError("");
+  }catch(e:any){if(screenMounted.current)setSessionsError(String(e?.message||"Could not load sessions."));}
+ };
+ const revokeSession=async(id:string)=>{
+  if(sessionsBusy)return;
+  setSessionsBusy(true);
+  try{
+   await api.revokeSession(id);
+   await loadSessions();
+  }catch(e:any){Alert.alert("Session",e?.message||"Could not revoke that session.");}
+  finally{setSessionsBusy(false);}
+ };
+
+ async function changePassword(){
+  if(pwBusy)return;
+  if(pwNew.length<8){Alert.alert("Password","Use at least 8 characters for the new password.");return;}
+  if(pwNew!==pwConfirm){Alert.alert("Password","New passwords do not match.");return;}
+  if(pwNew===pwCurrent){Alert.alert("Password","The new password must differ from the current one.");return;}
+  setPwBusy(true);
+  try{
+   const result=await api.changePassword({current_password:pwCurrent,new_password:pwNew});
+   await api.saveToken(result.token);
+   setPwCurrent("");setPwNew("");setPwConfirm("");
+   Alert.alert("Password updated","Other sessions were signed out. This device stays signed in.");
+  }catch(e:any){
+   Alert.alert("Password change",e?.message||"Could not change the password. Verify the current password and try again.");
+  }finally{setPwBusy(false);}
+ }
+
  function signOut(){
   Alert.alert("Sign out","Sign out of TradeGuard?",[
    {text:"Cancel",style:"cancel"},
-   {text:"Sign out",style:"destructive",onPress:async()=>{await api.clearToken();router.replace("/auth");}}
+   {text:"Sign out",style:"destructive",onPress:async()=>{
+    // Revoke every session server-side first; keep going offline so the
+    // local sign-out is never blocked by a network error.
+    try{await api.logoutAll();}catch{}
+    await api.clearToken();router.replace("/auth");
+   }}
   ]);
  }
 
@@ -143,6 +188,13 @@ export default function Settings(){
  const connected=!!detail?.connected;
  const currency=detail?.currency||"—";
  const fmt=(value:any)=>value==null||value===""||!Number.isFinite(Number(value))?"—":Number(value).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+
+ useEffect(()=>{
+  screenMounted.current=true;
+  void loadSessions();
+  return ()=>{screenMounted.current=false;};
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[]);
 
  return <ScrollView style={s.screen} contentContainerStyle={s.c}>
   <View style={s.header}>
@@ -202,9 +254,37 @@ export default function Settings(){
   </Panel>
 
   <Panel>
-   <View style={s.panelHead}><View><Text style={s.label}>AUTOMATION SAFETY</Text><Text style={s.h}>Execution Environment</Text></View><Text style={s.secure}>DEMO-ONLY</Text></View>
-   <Text style={s.v}>Automated entries: Demo verified FX pairs (x100 profile) in FULL AUTO mode</Text>
-   <Text style={s.note}>Every automated order carries a broker-verified stop-loss and take-profit. Selecting a Live account never enables live order execution. Use Demo first to confirm fresh quotes, order sizing, broker acknowledgement and stop-loss/take-profit protection.</Text>
+   <View style={s.panelHead}><View><Text style={s.label}>AUTOMATION SAFETY</Text><Text style={s.h}>Execution Environment</Text></View><Text style={s.secure}>VERIFIED FX ONLY</Text></View>
+   <Text style={s.v}>Automated entries: verified FX pairs — Demo uses the configured risk profile; Live stays inside the hard cap (2% per trade, 6% daily stop, 12% drawdown)</Text>
+   <Text style={s.note}>Every automated order carries broker-verified sizing and an attached stop-loss/take-profit. Selecting a Live account enables Live FX entries only inside the hard cap, in FULL AUTO mode, and only during an enabled trading session. Metals, indices, and crypto are never auto-traded. Use Demo first to confirm fresh quotes, order sizing, broker acknowledgement and protection.</Text>
+  </Panel>
+
+  <Panel>
+   <View style={s.panelHead}><View><Text style={s.label}>SECURITY</Text><Text style={s.h}>Active Sessions</Text></View><Text style={s.secure}>{sessions.length} DEVICE{sessions.length===1?"":"S"}</Text></View>
+   <Text style={s.note}>Every sign-in appears here. Revoking a device signs it out immediately; use Sign out above to end this device.</Text>
+   {sessionsError!==""&&<Text style={s.error}>{sessionsError}</Text>}
+   {sessions.map(item=><View key={item.id} style={s.sessionRow}>
+    <View style={{flex:1}}>
+     <Text style={s.accountChoiceTitle}>{item.current?"This device":(item.user_agent||"Unknown device").slice(0,42)}</Text>
+     <Text style={s.accountChoiceMeta}>Signed in {item.created_at?new Date(item.created_at).toLocaleString():"—"} · Last seen {item.last_seen_at?new Date(item.last_seen_at).toLocaleString():"—"}</Text>
+    </View>
+    {item.current?<Text style={s.sessionCurrent}>CURRENT</Text>:<Pressable disabled={sessionsBusy} onPress={()=>void revokeSession(item.id)} style={s.sessionRevoke}><Text style={s.sessionRevokeText}>REVOKE</Text></Pressable>}
+   </View>)}
+   {sessions.length===0&&sessionsError===""&&<Text style={s.note}>No active sessions found.</Text>}
+  </Panel>
+
+  <Panel>
+   <View style={s.panelHead}><View><Text style={s.label}>SECURITY</Text><Text style={s.h}>Change Password</Text></View><Text style={s.secure}>REVOKE OTHER SESSIONS</Text></View>
+   <Text style={s.note}>Changing your password signs out every other device; this device stays signed in with a fresh session.</Text>
+   <Text style={s.l}>Current password</Text>
+   <TextInput accessibilityLabel="Current password" secureTextEntry editable={!pwBusy} value={pwCurrent} onChangeText={setPwCurrent} autoCapitalize="none" style={s.pwInput}/>
+   <Text style={s.l}>New password (min 8 characters)</Text>
+   <TextInput accessibilityLabel="New password" secureTextEntry editable={!pwBusy} value={pwNew} onChangeText={setPwNew} autoCapitalize="none" style={s.pwInput}/>
+   <Text style={s.l}>Confirm new password</Text>
+   <TextInput accessibilityLabel="Confirm new password" secureTextEntry editable={!pwBusy} value={pwConfirm} onChangeText={setPwConfirm} autoCapitalize="none" style={s.pwInput}/>
+   <Pressable disabled={pwBusy} onPress={()=>void changePassword()} style={s.connectButton}>
+    {pwBusy?<ActivityIndicator color="#021008"/>:<Text style={s.connectText}>UPDATE PASSWORD</Text>}
+   </Pressable>
   </Panel>
  </ScrollView>
 }
@@ -241,6 +321,11 @@ const s=StyleSheet.create({
  accountGrid:{flexDirection:"row",flexWrap:"wrap",gap:10,marginTop:12},
  accountTile:{width:"47%",padding:10,borderRadius:9,backgroundColor:colors.surface2},
  error:{color:colors.red,fontSize:10,marginTop:10},
+ sessionRow:{flexDirection:"row",alignItems:"center",gap:10,paddingTop:10,marginTop:8,borderTopWidth:1,borderTopColor:colors.border},
+ sessionCurrent:{color:colors.green,fontSize:7,fontWeight:"900",letterSpacing:.8},
+ sessionRevoke:{borderWidth:1,borderColor:"#7f1d1d",borderRadius:8,paddingHorizontal:10,paddingVertical:7},
+ sessionRevokeText:{color:"#fca5a5",fontSize:8,fontWeight:"900"},
+ pwInput:{borderWidth:1,borderColor:colors.border,borderRadius:9,color:colors.text,paddingHorizontal:12,paddingVertical:11,marginTop:5,backgroundColor:colors.surface2},
  signOut:{marginTop:14,borderWidth:1,borderColor:"#7f1d1d",borderRadius:10,padding:12,alignItems:"center"},
  signOutText:{color:"#fca5a5",fontWeight:"900",fontSize:12}
 });

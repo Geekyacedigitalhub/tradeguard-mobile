@@ -67,6 +67,8 @@ export default function Strategy(){
   const assessment=report?.assessment||{};
   const why=intel?.why_not_trade||[];
   const deep=live?.deep_analysis||{};
+  const execution=live?.execution||{};
+  const executionNotes:string[]=execution.notes||[];
 
   return <ScrollView style={s.screen} contentContainerStyle={s.c}>
     <View style={s.header}>
@@ -111,9 +113,15 @@ export default function Strategy(){
 
     {!loading&&live?<Panel><Text style={s.section}>DEEP RESEARCH DECISION</Text><Text style={[s.deepDecision,{color:deep.decision==="TRADE CANDIDATE"?colors.green:deep.decision==="WAIT"?"#f2c94c":colors.red}]}>{deep.decision??"NO TRADE"} · {deep.confluence??0}/100</Text>{(deep.reasons||[]).slice(0,6).map((x:string,i:number)=><View key={i} style={s.reasonRow}><Ionicons name={deep.decision==="TRADE CANDIDATE"?"checkmark-circle-outline":"close-circle-outline"} size={16} color={deep.decision==="TRADE CANDIDATE"?colors.green:colors.red}/><Text style={s.reasonText}>{x}</Text></View>)}<Text style={s.sub}>Technical research gate only. News and fundamental risk must be checked before execution.</Text></Panel>:null}
 
+    {!loading&&live?<Panel>
+      <View style={s.reportHead}><View><Text style={s.label}>BOT READINESS</Text><Text style={[s.status,{color:execution.execution==="ADMITTED"?colors.green:execution.execution==="BLOCKED"?colors.red:colors.amber}]}>{execution.execution||"REVIEW"}</Text></View><Text style={s.safeText}>NO NEW AI CLAIM</Text></View>
+      {executionNotes.map((x:string,i:number)=><View key={i} style={s.reasonRow}><Ionicons name={execution.policy_status==="BLOCKED"?"ban-outline":"information-circle-outline"} size={16} color={execution.policy_status==="BLOCKED"?colors.red:colors.amber}/><Text style={s.reasonText}>{x}</Text></View>)}
+      <Text style={s.sub}>This explains current controls only. It is not an AI confidence score or profit prediction.</Text>
+    </Panel>:null}
+
     {!loading?<Panel>
-      <Text style={s.section}>WHY TRADEGUARD IS / ISN'T TRADING</Text>
-      {(why.length?why:(live?[deep.decision==="TRADE CANDIDATE"?"Deep research conditions support a trade candidate.":deep.decision==="WAIT"?"Deep research says WAIT; execution should remain blocked.":"Deep research says NO TRADE; execution should remain blocked."]:["Live strategy data is unavailable; no trading decision is being made."])).map((x:string,i:number)=><View key={i} style={s.reasonRow}><Ionicons name={deep.decision==="TRADE CANDIDATE"?"checkmark-circle-outline":"close-circle-outline"} size={16} color={deep.decision==="TRADE CANDIDATE"?colors.green:colors.red}/><Text style={s.reasonText}>{x}</Text></View>)}
+      <Text style={s.section}>MARKET EVIDENCE AND CONFLICTS</Text>
+      {(why.length?why:[deep.decision==="TRADE CANDIDATE"?"Deep research conditions support a trade candidate.":deep.decision==="WAIT"?"Deep research says WAIT; execution should remain blocked.":"Deep research says NO TRADE; execution should remain blocked."]).map((x:string,i:number)=><View key={i} style={s.reasonRow}><Ionicons name={deep.decision==="TRADE CANDIDATE"?"checkmark-circle-outline":"close-circle-outline"} size={16} color={deep.decision==="TRADE CANDIDATE"?colors.green:colors.red}/><Text style={s.reasonText}>{x}</Text></View>)}
       <Text style={s.sub}>Recent range: {intel.levels?.recent_low??"—"} → {intel.levels?.recent_high??"—"} · Position {intel.price_position_pct??"—"}%</Text>
     </Panel>:null}
 

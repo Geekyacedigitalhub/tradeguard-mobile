@@ -239,6 +239,11 @@ class LiveSizingEvidenceTests(unittest.IsolatedAsyncioTestCase):
 
 
 class LiveWorkerFlowTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        session = patch("app.ctrader_worker.entry_session_block_reason", return_value=None)
+        session.start()
+        self.addCleanup(session.stop)
+
     async def test_live_entry_confirms_and_reports_live_environment(self):
         from app.ctrader_worker import execute_verified_ctrader_entry
         from ctrader_open_api.messages.OpenApiModelMessages_pb2 import ProtoOATradeSide

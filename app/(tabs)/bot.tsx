@@ -1,6 +1,7 @@
 import {AppState,ScrollView,StyleSheet,Text,View,Pressable,ActivityIndicator,Alert} from "react-native";
 import {useEffect,useRef,useState} from "react";
 import {colors,radii,shadows} from "../../src/theme";
+import {TradingSessionPanel} from "../../src/components/TradingSessionPanel";
 import {Panel} from "../../src/components/Panel";
 import {api} from "../../src/api";
 import { useStage } from "../../src/useStage";
@@ -8,6 +9,8 @@ import { useStage } from "../../src/useStage";
 export default function Bot(){
   useStage("bot");
  const [b,setB]=useState<any>(null);
+ const [riskAck,setRiskAck]=useState<{acknowledged:boolean}|null>(null);
+ const [ackBusy,setAckBusy]=useState(false);
  const [ai,setAi]=useState<any>(null);
  const [savingAi,setSavingAi]=useState(false);
  const [actionBusy,setActionBusy]=useState(false);
@@ -21,11 +24,12 @@ export default function Bot(){
   if(loadInFlight.current){loadQueued.current=true;return;}
   loadInFlight.current=true;
   try{
-   const [botResult,approvalResult]=await Promise.allSettled([api.bot(),api.aiApproval()]);
+   const [botResult,approvalResult,ackResult]=await Promise.allSettled([api.bot(),api.aiApproval(),api.riskAck()]);
    if(!screenMounted.current)return;
    if(botResult.status==="fulfilled")setB(botResult.value);
    if(approvalResult.status==="fulfilled")setAi(approvalResult.value);
    else setAi((current:any)=>current??{enabled:false,min_score:80});
+   if(ackResult.status==="fulfilled")setRiskAck(ackResult.value);
   }finally{
    loadInFlight.current=false;
    if(screenMounted.current&&loadQueued.current){loadQueued.current=false;void load();}
@@ -206,8 +210,10 @@ export default function Bot(){
 
   <Panel>
    <View style={s.engineHead}><View><Text style={s.label}>STRATEGY MONITOR</Text><Text style={s.state}>{b.running?"ACTIVE":"IDLE"}</Text></View><View style={s.guard}><Text style={s.guardText}>RISK GUARD</Text><Text style={s.guardState}>ACTIVE</Text></View></View>
-   <Text style={s.muted}>Cloud strategy monitoring drives the x100 risk profile. Demo entries execute for verified FX currency pairs with broker-verified sizing; metals, indices, crypto, and Live accounts remain locked.</Text>
+   <Text style={s.muted}>Cloud strategy monitoring evaluates technical setups. Demo uses the configured risk profile; Live FX entries have additional hard risk caps. Broker-verified sizing is required. Metals, indices, and crypto entries remain locked.</Text>
   </Panel>
+
+  <TradingSessionPanel/>
 
   <Text style={s.section}>AI Approval Layer</Text>
   <Panel>
@@ -224,7 +230,7 @@ export default function Bot(){
    <Text style={s.warning}>Safety: Automated entries execute on verified FX currency pairs only, with broker-verified sizing and an attached stop-loss and take-profit on every order. Live orders stay inside the hard risk cap (2% per trade, 6% daily stop). Metals, indices, and crypto remain locked. Enabling AI approval alone does not execute orders — FULL AUTO mode is required.</Text>
   </Panel>
 
-  <View style={[s.executionBanner,b.automated_execution_allowed&&{borderColor:colors.green+"88"}]}><View style={s.executionLock}><Text style={[s.executionTitle,b.automated_execution_allowed&&{color:colors.green}]}>{b.automated_execution_allowed?(b.selected_environment==="live"?"LIVE FX AUTO-EXECUTION READY":"DEMO FX AUTO-EXECUTION READY"):"ORDER ROUTING LOCKED"}</Text><Text style={s.executionCopy}>{b.execution_reason||"Broker-verified FX risk sizing must be active before automated entries are sent to cTrader."}</Text></View></View>
+  <View style={[s.executionBanner,b.automated_execution_allowed&&{borderColor:colors.green+"88"}]}><View style={s.executionLock}><Text style={[s.executionTitle,b.automated_execution_allowed&&{color:colors.green}]}>{b.automated_execution_allowed?(b.selected_environment==="live"?"LIVE MODE / ACCOUNT CHECKS PASSED":"DEMO MODE / ACCOUNT CHECKS PASSED"):"ORDER ROUTING LOCKED"}</Text><Text style={s.executionCopy}>{b.execution_reason||"Broker-verified FX risk sizing must be active before automated entries are sent to cTrader."}</Text></View></View>
   <Text style={s.section}>Execution Mode</Text>
   <Panel>{["signals_only","semi_auto","full_auto"].map(m=>{
    const fullAuto=m==="full_auto";
@@ -260,6 +266,16 @@ export default function Bot(){
   })}</Panel>
 
   <Text style={s.section}>Risk Command</Text>
+  {riskAck&&!riskAck.acknowledged?<Panel>
+   <View style={[s.riskBanner,{borderColor:colors.amber}]}>
+    <Text style={s.label}>HIGH-RISK PROFILE</Text>
+    <Text style={[s.protected,{color:colors.amber}]}>ACKNOWLEDGEMENT REQUIRED</Text>
+   </View>
+   <Text style={s.muted}>Entries that scale your base risk above 1x (the adaptive profile reaches x100 on Demo) are blocked until you confirm once. The risk numbers themselves are unchanged; Live keeps its hard cap regardless.</Text>
+   <Pressable disabled={ackBusy} onPress={async()=>{if(ackBusy)return;setAckBusy(true);try{const r=await api.ackRiskProfile();if(screenMounted.current)setRiskAck(r);}catch(e:any){Alert.alert("Risk profile",e?.message||"Could not save the acknowledgement.");}finally{if(screenMounted.current)setAckBusy(false);}}} style={[s.actionButton,{marginTop:12,backgroundColor:colors.amber}]}>
+    {ackBusy?<ActivityIndicator color="#021008"/>:<Text style={s.actionText}>I UNDERSTAND — ALLOW AMPLIFIED ENTRIES</Text>}
+   </Pressable>
+  </Panel>:riskAck?<Panel><View style={s.riskBanner}><Text style={s.label}>HIGH-RISK PROFILE</Text><Text style={s.protected}>ACKNOWLEDGED</Text></View><Text style={s.muted}>You confirmed the amplified risk profile once. Entries above 1x are allowed; Live stays inside its hard cap.</Text></Panel>:null}
   <Panel>
    <View style={s.riskBanner}><Text style={s.label}>PROTECTION PROFILE</Text><Text style={s.protected}>HARD RISK LIMITS ACTIVE</Text></View>
    <View style={s.line}><Text style={s.muted}>Risk / trade</Text><Text style={s.value}>{b.risk_per_trade??0.5}%</Text></View>
@@ -308,6 +324,8 @@ const s=StyleSheet.create({
  value:{color:colors.text,fontWeight:"900"},
  stop:{height:56,borderRadius:16,backgroundColor:colors.green,alignItems:"center",justifyContent:"center"},
  button:{color:colors.background,fontWeight:"900"},
+ actionButton:{borderRadius:10,padding:13,alignItems:"center"},
+ actionText:{color:"#021008",fontWeight:"900",fontSize:11,letterSpacing:.5,textAlign:"center"},
  emergency:{height:56,borderRadius:16,backgroundColor:"#a51f34",alignItems:"center",justifyContent:"center"},
  emergencyText:{color:colors.white,fontWeight:"900",fontSize:14}
 });

@@ -1,3 +1,4 @@
+export type TradingSession = {enabled:boolean;start_hour_utc:number;end_hour_utc:number;weekdays:number[];environments:("demo"|"live")[]};
 import {tokenStorage} from "./store";
 import {jstage} from "./crashjournal";
 
@@ -48,6 +49,10 @@ type MarketStreamSubscriber = {
 let marketStreamSocket: WebSocket | null = null;
 let marketStreamToken: string | null = null;
 let marketStreamRetry: ReturnType<typeof setTimeout> | null = null;
+// Short-lived single-purpose tickets keep the long-lived API token out of
+// WebSocket URLs (and therefore proxy/access logs).
+let marketStreamTicket: { value: string; expiresAt: number } | null = null;
+let marketStreamOpening = false;
 let nextMarketStreamSubscriberId = 1;
 const marketStreamSubscribers = new Map<number, MarketStreamSubscriber>();
 
@@ -91,7 +96,7 @@ function scheduleMarketStreamRetry(token: string): void {
   marketStreamRetry = setTimeout(() => {
     marketStreamRetry = null;
     if (marketStreamToken === token && marketStreamSubscribers.size > 0) {
-      openMarketStream(token);
+      void openMarketStream(token);
     }
   }, 3000);
 }
@@ -106,18 +111,39 @@ function wsLog(stage: string): void {
   } catch {}
 }
 
-function openMarketStream(token: string): void {
-  if (!token || marketStreamSocket || marketStreamSubscribers.size === 0) return;
-  const wsBase = API_BASE_URL.replace(/^http:/, "ws:").replace(/^https:/, "wss:");
+async function openMarketStream(token: string): Promise<void> {
+  if (!token || marketStreamSocket || marketStreamOpening || marketStreamSubscribers.size === 0) return;
+  marketStreamOpening = true;
   notifyMarketStreamState("RECONNECTING");
-
-  let socket: WebSocket;
   try {
-    socket = new WebSocket(`${wsBase}/v1/ctrader/market-stream?token=${encodeURIComponent(token)}`);
+    const now = Date.now();
+    if (!marketStreamTicket || marketStreamTicket.expiresAt <= now + 20000) {
+      const issued = await api.streamTicket();
+      marketStreamTicket = {
+        value: issued.ticket,
+        expiresAt: now + (Number(issued.expires_in) || 120) * 1000,
+      };
+    }
+    if (marketStreamToken !== token || marketStreamSocket || marketStreamSubscribers.size === 0) return;
+    const wsBase = API_BASE_URL.replace(/^http:/, "ws:").replace(/^https:/, "wss:");
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(`${wsBase}/v1/ctrader/market-stream?ticket=${encodeURIComponent(marketStreamTicket.value)}`);
+    } catch {
+      scheduleMarketStreamRetry(token);
+      return;
+    }
+    attachMarketStreamHandlers(socket, token);
   } catch {
+    // Ticket issuance failed (offline/expired session): back off and retry.
+    marketStreamTicket = null;
     scheduleMarketStreamRetry(token);
-    return;
+  } finally {
+    marketStreamOpening = false;
   }
+}
+
+function attachMarketStreamHandlers(socket: WebSocket, token: string): void {
   marketStreamSocket = socket;
 
   // Opening a socket is not proof of market data. Subscribers turn LIVE only
@@ -159,6 +185,9 @@ function openMarketStream(token: string): void {
     wsLog("ws_close");
     if (marketStreamSocket !== socket) return;
     marketStreamSocket = null;
+    // The next attempt mints a fresh ticket; the previous one may be expired
+    // or rejected by the server.
+    marketStreamTicket = null;
     if (marketStreamSubscribers.size > 0 && marketStreamToken === token) {
       notifyMarketStreamState("RECONNECTING");
       scheduleMarketStreamRetry(token);
@@ -172,8 +201,9 @@ function ensureMarketStream(token: string): void {
   if (marketStreamToken !== token) {
     stopMarketStreamSocket();
     marketStreamToken = token;
+    marketStreamTicket = null;
   }
-  if (!marketStreamSocket && !marketStreamRetry) openMarketStream(token);
+  if (!marketStreamSocket && !marketStreamRetry) void openMarketStream(token);
 }
 
 export const api = {
@@ -181,6 +211,10 @@ export const api = {
   login: (body: {email:string;password:string}) => request<{token:string;user:any}>("/v1/auth/login",{method:"POST",body:JSON.stringify(body)},false),
   saveToken: (token:string) => tokenStorage.setItem(token),
   clearToken: () => tokenStorage.removeItem(),
+  logoutAll: () => request<{ok:boolean;token_version:number;message:string}>("/v1/auth/logout-all",{method:"POST"}),
+  changePassword: (body:{current_password:string;new_password:string}) => request<{ok:boolean;token:string;token_version:number;message:string}>("/v1/auth/password",{method:"POST",body:JSON.stringify(body)}),
+  sessions: () => request<{sessions:{id:string;user_agent:string|null;created_at:string;last_seen_at:string;current:boolean}[]}>("/v1/auth/sessions"),
+  revokeSession: (id:string) => request<{ok:boolean;id:string}>(`/v1/auth/sessions/${encodeURIComponent(id)}`,{method:"DELETE"}),
   hasToken: () => tokenStorage.getItem(),
   account: () => request("/v1/account"),
   me: () => request<{user:{id:string;email:string;display_name?:string|null}}>("/v1/auth/me"),
@@ -219,6 +253,7 @@ export const api = {
   strategyBacktest: (symbol:string, interval:"5m"|"15m"|"1h"="15m") => request<any>(`/v1/strategy/backtest?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=800`),
   strategyValidate: (symbol:string, costR=0) => request<any>(`/v1/strategy/validate?symbol=${encodeURIComponent(symbol)}&cost_r=${costR}&limit_5m=5000`),
   strategyLive: (symbol:string) => request<any>(`/v1/strategy/live?symbol=${encodeURIComponent(symbol)}`),
+  streamTicket: () => request<{ticket:string;expires_in:number}>("/v1/auth/stream-ticket"),
   strategyReviews: () => request<any>("/v1/strategy/reviews"),
   journal: (limit=50) => request<any>(`/v1/journal?limit=${limit}`),
   journalStats: () => request<any>("/v1/journal/stats"),
@@ -226,6 +261,8 @@ export const api = {
   deleteJournal: (id:number) => request<any>(`/v1/journal/${id}`,{method:"DELETE"}),
   signals: () => request("/v1/signals"),
   bot: () => request("/v1/bot"),
+  tradingSession: () => request<TradingSession>("/v1/bot/trading-session"),
+  updateTradingSession: (body: TradingSession) => request<TradingSession>("/v1/bot/trading-session", {method:"PUT", body:JSON.stringify(body)}),
   startBot: () => request("/v1/bot/start", { method: "POST" }),
   stopBot: () => request("/v1/bot/stop", { method: "POST" }),
   updateMode: (mode: string) => request("/v1/bot/mode", { method: "PUT", body: JSON.stringify({ mode }) }),
@@ -238,6 +275,8 @@ export const api = {
   emergencyStop: () => request("/v1/bot/emergency-stop", { method: "POST" }),
   resetEmergency: () => request("/v1/bot/reset-emergency", { method: "POST" }),
   updateRisk: (body: unknown) => request("/v1/bot/risk", { method: "PUT", body: JSON.stringify(body) }),
+  riskAck: () => request<{acknowledged:boolean}>("/v1/bot/risk-acknowledgement"),
+  ackRiskProfile: () => request<{acknowledged:boolean}>("/v1/bot/risk-acknowledgement", { method: "PUT", body: JSON.stringify({acknowledged:true}) }),
   riskCheck: (signal: unknown) => request("/v1/risk/check", { method: "POST", body: JSON.stringify(signal) }),
   trades: (status?: string) => request(`/v1/trades${status ? `?status=${status}` : ""}`),
   openTrade: (signal: unknown) => request<any>("/v1/trades/open", { method: "POST", body: JSON.stringify(signal) }),
