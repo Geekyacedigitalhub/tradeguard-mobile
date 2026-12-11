@@ -246,7 +246,11 @@ for example Friday 22:00–02:00 includes Saturday until 01:59:59 UTC.
   settings against older backends rather than pretending a policy was saved.
 
 See [the audit and upgrade log](docs/AUDIT-2026-12-10.md) for all eleven
-upgrades, findings, and the release checklist. Outstanding blockers: Android
-signing-key rotation, one build-time dependency advisory (Expo upgrade), and
-deployment with broker-connected Demo observation. Older status notes above are
-historical, not verification of the current deployed revision.
+upgrades, findings, and the release checklist, and
+[the release runbook](docs/RELEASE-RUNBOOK.md) for the remaining
+pre-release steps (signing-key decision, backend-first deployment, device
+smoke test, version bump). Outstanding blockers: the Android signing-key
+decision and deployment with broker-connected Demo observation — the
+build-time dependency advisories were cleared by the Expo SDK 58 upgrade.
+Older status notes above are historical, not verification of the current
+deployed revision.
