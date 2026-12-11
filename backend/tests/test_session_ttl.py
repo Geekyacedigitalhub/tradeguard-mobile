@@ -25,8 +25,8 @@ def _claims(token: str) -> dict:
 
 
 class SessionTTLTests(unittest.TestCase):
-    def test_default_is_seven_days_and_env_is_clamped(self):
-        self.assertEqual(SESSION_TTL_DEFAULT, 7 * 24 * 60 * 60)
+    def test_default_is_one_hour_and_env_is_clamped(self):
+        self.assertEqual(SESSION_TTL_DEFAULT, 60 * 60)
         self.assertEqual(_parse_session_ttl(None), SESSION_TTL_DEFAULT)
         self.assertEqual(_parse_session_ttl(""), SESSION_TTL_DEFAULT)
         self.assertEqual(_parse_session_ttl("not-a-number"), SESSION_TTL_DEFAULT)

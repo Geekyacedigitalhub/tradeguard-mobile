@@ -12,7 +12,7 @@ JWT_SECRET = os.getenv("JWT_SECRET")
 if not JWT_SECRET:
     raise RuntimeError("JWT_SECRET environment variable is required")
 
-SESSION_TTL_DEFAULT = 7 * 24 * 60 * 60   # 7 days for newly minted tokens
+SESSION_TTL_DEFAULT = 60 * 60             # 1 hour for newly minted access tokens
 SESSION_TTL_MIN = 10 * 60                # never shorter than 10 minutes
 SESSION_TTL_MAX = 30 * 24 * 60 * 60      # never longer than the legacy 30 days
 
@@ -29,8 +29,11 @@ def _parse_session_ttl(raw: str | None) -> int:
         return SESSION_TTL_DEFAULT
     return max(SESSION_TTL_MIN, min(SESSION_TTL_MAX, value))
 
-# New sessions last 7 days by default (was 30). Tokens already issued keep the
-# expiry baked into their `exp` claim until they lapse or are revoked.
+# Access tokens last 1 hour by default (was 7 days, originally 30). The app
+# exchanges the session's rotating refresh token for a new pair via
+# POST /v1/auth/refresh, so active users never notice; a stolen access token
+# is only good for an hour. Tokens already issued keep the expiry baked into
+# their `exp` claim until they lapse or are revoked.
 TOKEN_TTL = _parse_session_ttl(os.getenv("SESSION_TTL_SECONDS"))
 
 def _b64(data: bytes) -> str:
