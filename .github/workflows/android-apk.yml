@@ -209,24 +209,34 @@ jobs:
               return bad
           z = zipfile.ZipFile(sys.argv[1])
           total = 0
-          fails = []
+          fails64 = []
+          fails32 = []
           for n in z.namelist():
               if not n.endswith('.so'):
                   continue
               total += 1
               bad = check(z.read(n))
               if bad:
-                  fails.append((n, bad[:2]))
-          for n, bad in fails:
+                  # 16KB page devices run 64-bit only; Google Play's 16KB
+                  # requirement covers64-bit ABIs, so 32-bit is informational.
+                  if '/armeabi-v7a/' in n or '/x86/' in n:
+                      fails32.append((n, bad[:2]))
+                  else:
+                      fails64.append((n, bad[:2]))
+          for n, bad in fails64 + fails32:
               print("NOT-16K  %s  segs=%s" % (n, bad))
-          print("TG16K: %d .so files, %d not 16KB-page aligned" % (total, len(fails)))
-          if fails:
-              names = ", ".join(n for n, _ in fails)
+          print("TG16K: %d .so files; unaligned: %d (64-bit), %d (32-bit, exempt)"
+                % (total, len(fails64), len(fails32)))
+          if fails64:
+              names = ", ".join(n for n, _ in fails64)
               if len(names) > 1800:
                   names = names[:1800] + ",..."
-              print("::error title=TG16K::%d native libraries are NOT 16KB-page aligned (Android 15 16KB devices reject them): %s" % (len(fails), names))
+              print("::error title=TG16K::%d64-bit native libraries are NOT 16KB-page aligned (Android 15 16KB devices reject them): %s" % (len(fails64), names))
           else:
-              print("::notice title=TG16K::all native libraries are 16KB-page aligned")
+              extra = ""
+              if fails32:
+                  extra = " (%d unaligned 32-bit libs are exempt:16KB devices are64-bit-only)" % len(fails32)
+              print("::notice title=TG16K::all64-bit native libraries are 16KB-page aligned%s" % extra)
           PYEOF
 
       - name: Publish APK as direct-download release (best-effort)
