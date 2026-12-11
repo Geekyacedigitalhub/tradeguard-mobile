@@ -127,8 +127,14 @@ it does not claim that the setup will profit or that execution has been tested.
 
 Session lifetime — 2026-12-10
 
-- Newly minted session tokens expire after **7 days** by default (was 30).
-  Tune with `SESSION_TTL_SECONDS`; values are clamped to 10 minutes–30 days.
+- Newly minted **access** tokens expire after **1 hour** by default (was 7
+  days, originally 30). Tune with `SESSION_TTL_SECONDS`; values are clamped
+  to 10 minutes–30 days.
+- Sessions stay alive through **rotating refresh tokens** (30-day sliding
+  window): the app silently exchanges an expired access token via
+  `POST /v1/auth/refresh`, which mints a new pair for the same session.
+  Replaying an already-rotated refresh token revokes the session (leak
+  response), and every rotation is audited.
 - Tokens already issued keep the expiry baked into their `exp` claim until they
   lapse or are revoked by logout-all / password change.
 - `backend/schema.sql` is now clearly marked **obsolete** — runtime
