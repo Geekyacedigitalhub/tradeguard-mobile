@@ -59,6 +59,16 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
+      - name: Ensure NDK 28 (16KB-aligned native builds)
+        run: |
+          SKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if "$SKM" --list_installed 2>/dev/null | grep -q "ndk;28.2.13676358"; then
+            echo "NDK 28.2 already installed"
+          else
+            echo "Installing NDK 28.2.13676358 (16KB page-alignment default)"
+            yes | "$SKM" --install "ndk;28.2.13676358" > /dev/null
+          fi
+
       - name: Prepare release signing key (stable repo key)
         working-directory: android
         run: |
@@ -211,7 +221,10 @@ jobs:
               print("NOT-16K  %s  segs=%s" % (n, bad))
           print("TG16K: %d .so files, %d not 16KB-page aligned" % (total, len(fails)))
           if fails:
-              print("::error title=TG16K::%d native libraries are NOT 16KB-page aligned (Android 15 16KB devices reject them)" % len(fails))
+              names = ", ".join(n for n, _ in fails)
+              if len(names) > 1800:
+                  names = names[:1800] + ",..."
+              print("::error title=TG16K::%d native libraries are NOT 16KB-page aligned (Android 15 16KB devices reject them): %s" % (len(fails), names))
           else:
               print("::notice title=TG16K::all native libraries are 16KB-page aligned")
           PYEOF
