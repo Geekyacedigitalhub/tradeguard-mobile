@@ -102,6 +102,46 @@ function withNewArchOff(config) {
   ]);
 }
 
+// 3. ndkVersion=28.2.13676358 — 16KB page-size alignment (Android 15+).
+//    RN 0.88 / Expo SDK 58 default to NDK 27.1, which still links native
+//    code with 4KB max-page-size; NDK r28+ defaults to 16384, so every
+//    from-source .so (libapp, expo modules, ...) comes out aligned for
+//    the CI TG16K check and for Google Play's 16KB requirement. The Expo
+//    root-project plugin honors a pre-set `ndkVersion` via setIfNotExist,
+//    the same path android.targetSdkVersion=34 already uses.
+function withNdk16k(config) {
+  return withDangerousMod(config, [
+    "android",
+    async (modConfig) => {
+      const fs = require("fs");
+      const projectRoot =
+        (modConfig.modRequest && modConfig.modRequest.projectRoot) ||
+        modConfig._internal.projectRoot;
+      const gradlePropsPath = path.join(
+        projectRoot,
+        "android",
+        "gradle.properties"
+      );
+      if (fs.existsSync(gradlePropsPath)) {
+        let content = fs.readFileSync(gradlePropsPath, "utf8");
+        if (!/^ndkVersion=/m.test(content)) {
+          content +=
+            "\n# TradeGuard: NDK r28+ defaults to 16KB page alignment (Android 15).\n" +
+            "# RN/Expo pin27.1, which still links at 4KB — override for TG16K.\n" +
+            "ndkVersion=28.2.13676358\n";
+          fs.writeFileSync(gradlePropsPath, content);
+          console.log("[tradeguard] ndkVersion=28.2.13676358 written to gradle.properties");
+        } else {
+          console.log("[tradeguard] ndkVersion already present in gradle.properties");
+        }
+      } else {
+        console.warn("[tradeguard] android/gradle.properties not found; ndkVersion override skipped");
+      }
+      return modConfig;
+    },
+  ]);
+}
+
 module.exports = function withTradeGuardAndroidArchFix(config) {
-  return withNewArchOff(withTargetSdk34(config));
+  return withNdk16k(withNewArchOff(withTargetSdk34(config)));
 };
