@@ -163,6 +163,7 @@ export default function Settings(){
   try{
    const result=await api.changePassword({current_password:pwCurrent,new_password:pwNew});
    await api.saveToken(result.token);
+   await api.saveRefresh(result.refresh_token);
    setPwCurrent("");setPwNew("");setPwConfirm("");
    Alert.alert("Password updated","Other sessions were signed out. This device stays signed in.");
   }catch(e:any){

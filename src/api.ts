@@ -1,23 +1,80 @@
 export type TradingSession = {enabled:boolean;start_hour_utc:number;end_hour_utc:number;weekdays:number[];environments:("demo"|"live")[]};
-import {tokenStorage} from "./store";
+import {refreshStorage, tokenStorage} from "./store";
 import {jstage} from "./crashjournal";
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "https://tradeguard-api.fastapicloud.dev";
 
+type AuthSession = {token:string; refresh_token?:string; refresh_expires_in?:number; user:any};
+
+// Single-flight refresh: concurrent 401s share one rotation instead of
+// racing (and tripping the server's reuse detection).
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const stored = await refreshStorage.getItem();
+        if (!stored) return null;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 15000);
+        try {
+          const response = await fetch(API_BASE_URL + "/v1/auth/refresh", {
+            method: "POST",
+            signal: controller.signal,
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({refresh_token: stored})
+          });
+          if (!response.ok) return null;
+          const data = await response.json();
+          if (!data?.token) return null;
+          await tokenStorage.setItem(data.token);
+          if (data.refresh_token) await refreshStorage.setItem(data.refresh_token);
+          return data.token as string;
+        } finally {
+          clearTimeout(timeout);
+        }
+      } catch {
+        return null;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
 async function request<T>(path: string, init?: RequestInit, auth = true): Promise<T> {
   const token = auth ? await tokenStorage.getItem() : null;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-  try {
-    const response = await fetch(API_BASE_URL + path, {
-      ...init,
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(init?.headers ?? {})
+  const send = async (bearer: string | null): Promise<Response> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      return await fetch(API_BASE_URL + path, {
+        ...init,
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          ...(init?.headers ?? {})
+        }
+      });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new Error("TradeGuard API request timed out after 15 seconds. If this was a trading or close action, the outcome may be unknown; verify the cTrader account before retrying.");
       }
-    });
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+  try {
+    let response = await send(token);
+    // Expired access token: rotate the refresh token once and retry.
+    if (response.status === 401 && auth && token) {
+      const fresh = await refreshAccessToken();
+      if (fresh) response = await send(fresh);
+    }
     if (!response.ok) {
       const raw = await response.text();
       let message = raw;
@@ -30,12 +87,7 @@ async function request<T>(path: string, init?: RequestInit, auth = true): Promis
     return await response.json() as T;
   } catch (error) {
     try { jstage("api_error", { path: path, message: String((error as any)?.message ?? error).slice(0, 200) }); } catch {}
-    if (controller.signal.aborted) {
-      throw new Error("TradeGuard API request timed out after 15 seconds. If this was a trading or close action, the outcome may be unknown; verify the cTrader account before retrying.");
-    }
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -207,12 +259,13 @@ function ensureMarketStream(token: string): void {
 }
 
 export const api = {
-  register: (body: {email:string;password:string;display_name?:string}) => request<{token:string;user:any}>("/v1/auth/register",{method:"POST",body:JSON.stringify(body)},false),
-  login: (body: {email:string;password:string}) => request<{token:string;user:any}>("/v1/auth/login",{method:"POST",body:JSON.stringify(body)},false),
+  register: (body: {email:string;password:string;display_name?:string}) => request<AuthSession>("/v1/auth/register",{method:"POST",body:JSON.stringify(body)},false),
+  login: (body: {email:string;password:string}) => request<AuthSession>("/v1/auth/login",{method:"POST",body:JSON.stringify(body)},false),
   saveToken: (token:string) => tokenStorage.setItem(token),
-  clearToken: () => tokenStorage.removeItem(),
+  saveRefresh: (refresh?:string|null) => refresh ? refreshStorage.setItem(refresh) : Promise.resolve(),
+  clearToken: async () => { await Promise.all([tokenStorage.removeItem(), refreshStorage.removeItem()]); },
   logoutAll: () => request<{ok:boolean;token_version:number;message:string}>("/v1/auth/logout-all",{method:"POST"}),
-  changePassword: (body:{current_password:string;new_password:string}) => request<{ok:boolean;token:string;token_version:number;message:string}>("/v1/auth/password",{method:"POST",body:JSON.stringify(body)}),
+  changePassword: (body:{current_password:string;new_password:string}) => request<{ok:boolean;token:string;refresh_token?:string;refresh_expires_in?:number;token_version:number;message:string}>("/v1/auth/password",{method:"POST",body:JSON.stringify(body)}),
   sessions: () => request<{sessions:{id:string;user_agent:string|null;created_at:string;last_seen_at:string;current:boolean}[]}>("/v1/auth/sessions"),
   revokeSession: (id:string) => request<{ok:boolean;id:string}>(`/v1/auth/sessions/${encodeURIComponent(id)}`,{method:"DELETE"}),
   hasToken: () => tokenStorage.getItem(),
