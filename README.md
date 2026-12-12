@@ -76,8 +76,11 @@ Token encryption currently derives its key from `JWT_SECRET`. Keep this value st
 - A running backend health endpoint confirms process availability only; it does not prove OAuth, streamed ticks, account balance refresh, or order placement work.
 
 ## Known gaps
-- Reconcile the existing draft completion branch with `main` before merging it. It has diverged substantially; do not merge it as-is.
-- Complete cTrader symbol-specific risk sizing and validate demo orders with a broker-authorized account.
+- Validate demo orders with a broker-authorized account. Symbol-specific,
+  broker-verified sizing and fail-closed guards are implemented in `main`;
+  the authorized-account demonstration run is what remains. (The old draft
+  completion branch, PR #4, was reconciled on 2026-12-11 and closed — `main`
+  superseded all of its changes.)
 - Confirm the deployed FastAPI Cloud service is using the latest `main` revision. The Render service registered for this repository is suspended and should not be treated as the active API deployment.
 - Device-level testing is still required for app background/resume behavior, account display, and quote freshness.
 
