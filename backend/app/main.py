@@ -4,6 +4,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from .trading_sessions import router as trading_session_router
 from .risk_ack import risk_profile_block_reason, router as risk_ack_router
@@ -571,6 +572,20 @@ async def lifespan(app):
     ctrader_manager.stop()
 
 app=FastAPI(title="TradeGuard API",version="0.6.0",lifespan=lifespan)
+# Browser clients (the web build, hosted previews) run on another origin and
+# need CORS to reach this API; native app requests send no Origin header and
+# are unaffected. Auth is Bearer-token only (no cookies), so cross-origin
+# reads cannot ride an ambient session, which is why "*" is safe here.
+# WebSocket endpoints are not covered by CORS (browsers do not apply it to
+# WebSockets) and remain reachable cross-origin as before.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=86400,
+)
 app.include_router(auth_router)
 app.include_router(trading_session_router)
 app.include_router(risk_ack_router)
