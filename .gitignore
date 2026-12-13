@@ -1,6 +1,7 @@
 .expo/
 node_modules/
 dist/
+.deploy-site/
 android/
 ios/
 

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TradeGuard Privacy Policy</title>
+<style>
+  :root { --green:#16a34a; --bg:#06120c; --panel:#0c1f16; --text:#e7f5ec; --muted:#9dbfae; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; line-height:1.65; }
+  header { background:var(--panel); border-bottom:1px solid #1c3b2c; padding:26px 22px; }
+  .wrap, main { max-width:760px; margin:0 auto; }
+  .logo { color:var(--green); font-weight:900; letter-spacing:3px; font-size:13px; }
+  main { padding:34px 22px 70px; }
+  h1 { font-size:27px; font-weight:900; margin:10px 0 4px; }
+  h2 { font-size:17px; font-weight:800; margin:30px 0 10px; color:#cde9d9; }
+  p, li { color:var(--muted); font-size:15px; margin:8px 0; }
+  ul { padding-left:22px; margin:6px 0 14px; }
+  strong { color:var(--text); }
+  code { background:#123024; padding:2px 6px; border-radius:6px; font-size:13px; color:#9ff0c0; }
+  a { color:var(--green); }
+  .muted { color:#5f7f6e; font-size:13px; }
+  .meta { margin-top:4px; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="logo">TRADEGUARD</div><h1>Privacy Policy</h1><div class="muted meta">Effective date: 2026-12-11 · Applies to the TradeGuard app and its API (<code>tradeguard-api.fastapicloud.dev</code>)</div></div></header>
+<main>
+<p>This policy explains what TradeGuard collects, why, and what control you have. TradeGuard is a trading-technology tool; it is not a bank, broker, or advertiser.</p>
+
+<h2>Information we collect</h2>
+<p><strong>1. Account information (required to use the service)</strong></p>
+<ul>
+  <li>Email address and display name you provide at registration.</li>
+  <li>A password, stored only as a salted scrypt hash (we cannot read it).</li>
+  <li>Per-device session records: a random session identifier, your browser or app <code>User-Agent</code>, and sign-in / last-used timestamps. These power the “Active sessions” list and revocation in Settings.</li>
+</ul>
+<p><strong>2. Trading configuration and activity (required for the service to work)</strong></p>
+<ul>
+  <li>Bot settings, risk limits, trading-session windows, risk-profile acknowledgements, and your trading journal entries.</li>
+  <li>Audit events (for example sign-outs, password changes, and security events).</li>
+</ul>
+<p><strong>3. Linked broker information (only if you connect cTrader)</strong></p>
+<ul>
+  <li>Broker OAuth tokens (access/refresh) and your selected cTrader account identifier/environment. Tokens are encrypted at rest and used solely to place and manage <strong>your</strong> orders and read <strong>your</strong> account state (equity, positions, balance).</li>
+</ul>
+<p><strong>4. Technical data</strong></p>
+<ul>
+  <li>No advertising identifiers, no location data, no contacts, no photo or microphone access, and <strong>no third-party analytics or advertising SDKs</strong>. Crash diagnostics are kept on your device unless you send them to support yourself.</li>
+</ul>
+
+<h2>How we use information</h2>
+<ul>
+  <li>To provide, secure, and personalise the service (login, sessions, settings sync, bot operation).</li>
+  <li>To enforce your own risk controls (loss limits, drawdown caps, emergency stop).</li>
+  <li>To authenticate API requests (short-lived access tokens with rotating refresh tokens) and to revoke sessions you sign out of.</li>
+  <li>To meet legal obligations and prevent abuse.</li>
+</ul>
+
+<h2>What we do NOT do</h2>
+<ul>
+  <li>We do <strong>not</strong> sell or rent your personal information.</li>
+  <li>We do <strong>not</strong> share your data with advertisers or data brokers.</li>
+  <li>We do <strong>not</strong> use your data for advertising profiling.</li>
+  <li>We do <strong>not</strong> guarantee trading outcomes; nothing in the app is financial advice.</li>
+</ul>
+
+<h2>Storage and security</h2>
+<ul>
+  <li>All communication with the API uses TLS (HTTPS/WSS).</li>
+  <li>Passwords are hashed with scrypt; broker tokens are encrypted at rest.</li>
+  <li>Access tokens expire quickly (default 1 hour) and are renewed by rotating refresh tokens; sessions can be revoked from Settings or by signing out everywhere.</li>
+  <li>Database: PostgreSQL, accessed only by the backend service.</li>
+</ul>
+
+<h2>Retention</h2>
+<ul>
+  <li>Account and trading data: kept while your account exists.</li>
+  <li>Active session records: shown for the last 30 days; deleted when the account is deleted or you sign out everywhere.</li>
+  <li>Refresh-token state: expires after 30 days of inactivity.</li>
+  <li>Security/audit events: retained as needed for abuse prevention.</li>
+</ul>
+
+<h2>Your choices and rights</h2>
+<ul>
+  <li><strong>View and revoke sessions:</strong> Settings → Active sessions.</li>
+  <li><strong>Change password:</strong> Settings (signs out other devices).</li>
+  <li><strong>Delete your account:</strong> in-app — Settings → Danger zone → Delete account. Confirm with your password and the account plus all associated data (sessions, settings, journal, trades, broker connections) are permanently removed immediately. You can also email the support address below with the account email and the subject “Delete my account”.</li>
+  <li><strong>Disconnect your broker:</strong> revoke access from cTrader’s side and/or remove the connection in the app; stored broker tokens then become unusable.</li>
+</ul>
+
+<h2>Children</h2>
+<p>TradeGuard is not directed at children under 13 (or the minimum age in your country) and does not knowingly collect their data.</p>
+
+<h2>Changes</h2>
+<p>We may update this policy; the effective date above will change and the current version always lives in the project repository (<code>docs/PRIVACY-POLICY.md</code>).</p>
+
+<h2>Contact</h2>
+<p>Support / privacy requests: <strong>[insert your support email here]</strong><br>
+Project repository: <code>Geekyacedigitalhub/tradeguard-mobile</code></p>
+</main>
+</body>
+</html>
