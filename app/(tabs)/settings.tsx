@@ -20,8 +20,11 @@ export default function Settings(){
  const [sessionsBusy,setSessionsBusy]=useState(false);
  const [pwCurrent,setPwCurrent]=useState("");
  const [pwNew,setPwNew]=useState("");
- const [pwConfirm,setPwConfirm]=useState("");
- const [pwBusy,setPwBusy]=useState(false);
+  const [pwConfirm,setPwConfirm]=useState("");
+  const [pwBusy,setPwBusy]=useState(false);
+  const [delOpen,setDelOpen]=useState(false);
+  const [delPassword,setDelPassword]=useState("");
+  const [delBusy,setDelBusy]=useState(false);
  const [detailError,setDetailError]=useState("");
 
  const loadInFlight=useRef(false);
@@ -171,6 +174,19 @@ export default function Settings(){
   }finally{setPwBusy(false);}
  }
 
+ async function deleteAccount(){
+  if(delBusy)return;
+  if(!delPassword){Alert.alert("Delete account","Confirm with your password to continue.");return;}
+  setDelBusy(true);
+  try{
+   await api.deleteAccount(delPassword);
+   await api.clearToken();
+   router.replace("/auth");
+  }catch(e:any){
+   Alert.alert("Delete account",e?.message||"Could not delete the account. Verify your password and try again.");
+  }finally{setDelBusy(false);}
+ }
+
  function signOut(){
   Alert.alert("Sign out","Sign out of TradeGuard?",[
    {text:"Cancel",style:"cancel"},
@@ -287,6 +303,27 @@ export default function Settings(){
     {pwBusy?<ActivityIndicator color="#021008"/>:<Text style={s.connectText}>UPDATE PASSWORD</Text>}
    </Pressable>
   </Panel>
+
+  <Panel>
+   <View style={s.panelHead}><View><Text style={s.label}>DANGER ZONE</Text><Text style={s.h}>Delete account</Text></View></View>
+   <Text style={s.note}>Permanently deletes your account and everything tied to it — settings, journal, trade history, sessions and linked broker connections. This cannot be undone.</Text>
+   {!delOpen ? (
+    <Pressable disabled={delBusy} onPress={()=>setDelOpen(true)} style={s.deleteOpen}>
+     <Text style={s.deleteOpenText}>DELETE ACCOUNT…</Text>
+    </Pressable>
+   ) : (
+    <>
+     <Text style={s.l}>Confirm your password</Text>
+     <TextInput accessibilityLabel="Confirm password to delete account" secureTextEntry editable={!delBusy} value={delPassword} onChangeText={setDelPassword} autoCapitalize="none" style={s.pwInput}/>
+     <Pressable disabled={delBusy} onPress={()=>void deleteAccount()} style={s.deleteButton}>
+      {delBusy?<ActivityIndicator color="#fff"/>:<Text style={s.deleteButtonText}>PERMANENTLY DELETE</Text>}
+     </Pressable>
+     <Pressable disabled={delBusy} onPress={()=>{setDelOpen(false);setDelPassword("");}} style={s.deleteCancel}>
+      <Text style={s.deleteCancelText}>CANCEL</Text>
+     </Pressable>
+    </>
+   )}
+  </Panel>
  </ScrollView>
 }
 
@@ -310,6 +347,12 @@ const s=StyleSheet.create({
  connectButton:{backgroundColor:colors.green,borderRadius:10,padding:13,alignItems:"center",marginTop:16},
  connectText:{color:"#021008",fontWeight:"900",fontSize:12},
  note:{color:colors.muted,fontSize:11,lineHeight:17,marginTop:12},
+ deleteOpen:{borderColor:colors.red,borderWidth:1,borderRadius:10,padding:13,alignItems:"center",marginTop:14,backgroundColor:colors.redDeep+"22"},
+ deleteOpenText:{color:colors.red,fontWeight:"900",fontSize:11,letterSpacing:.6},
+ deleteButton:{backgroundColor:"#c0182f",borderRadius:10,padding:13,alignItems:"center",marginTop:14},
+ deleteButtonText:{color:"#fff",fontWeight:"900",fontSize:12,letterSpacing:.6},
+ deleteCancel:{borderColor:colors.border,borderWidth:1,borderRadius:10,padding:12,alignItems:"center",marginTop:8},
+ deleteCancelText:{color:colors.muted,fontWeight:"700",fontSize:11},
  accountChoice:{flexDirection:"row",alignItems:"center",marginTop:9,padding:12,borderRadius:10,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface2},
  accountChoiceActive:{borderColor:colors.green,backgroundColor:"#0d271d"},
  accountChoiceTitle:{color:colors.text,fontWeight:"900",fontSize:12},accountChoiceMeta:{color:colors.muted,fontSize:9,marginTop:4},

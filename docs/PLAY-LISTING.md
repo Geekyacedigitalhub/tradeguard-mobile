@@ -114,10 +114,10 @@ Encryption: all traffic HTTPS/TLS; passwords hashed with scrypt; broker
 tokens encrypted at rest; access tokens short-lived (1 h) with rotating
 refresh.
 
-**Account deletion:** Play requires a deletion path for apps with sign-in.
-Current path: support-email request (documented in the privacy policy).
-Recommended next engineering item: `DELETE /v1/auth/account` + a Settings
-button (see "Known gaps" note in PR discussion).
+**Account deletion:** ✓ Play-compliant in-app path — Settings → Danger
+zone → Delete account (password-confirmed) calls `DELETE
+/v1/auth/account`; every user-scoped row cascades from `users`. Support
+email remains as a fallback.
 
 ## Closed testing plan (new personal accounts)
 
