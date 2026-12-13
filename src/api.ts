@@ -266,6 +266,7 @@ export const api = {
   clearToken: async () => { await Promise.all([tokenStorage.removeItem(), refreshStorage.removeItem()]); },
   logoutAll: () => request<{ok:boolean;token_version:number;message:string}>("/v1/auth/logout-all",{method:"POST"}),
   changePassword: (body:{current_password:string;new_password:string}) => request<{ok:boolean;token:string;refresh_token?:string;refresh_expires_in?:number;token_version:number;message:string}>("/v1/auth/password",{method:"POST",body:JSON.stringify(body)}),
+  deleteAccount: (password:string) => request<{deleted:boolean;message:string}>("/v1/auth/account",{method:"DELETE",body:JSON.stringify({password})}),
   sessions: () => request<{sessions:{id:string;user_agent:string|null;created_at:string;last_seen_at:string;current:boolean}[]}>("/v1/auth/sessions"),
   revokeSession: (id:string) => request<{ok:boolean;id:string}>(`/v1/auth/sessions/${encodeURIComponent(id)}`,{method:"DELETE"}),
   hasToken: () => tokenStorage.getItem(),

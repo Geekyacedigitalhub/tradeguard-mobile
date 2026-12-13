@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import datetime, timezone
 
@@ -178,6 +179,66 @@ def change_password(body: PasswordChangeRequest, request: Request, user=Depends(
         "token_version": token_version,
         "message": "Password updated. Other sessions were signed out.",
     }
+
+class AccountDeleteRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+@router.delete("/account")
+def delete_account(body: AccountDeleteRequest, request: Request, user=Depends(current_user)):
+    """Permanently delete the signed-in account and all of its data.
+
+    Required for Play Store compliance (apps with sign-in must offer account
+    deletion). The user must confirm with their password. Everything keyed to
+    the user cascades from `users` (sessions, refresh tokens, settings,
+    journal, trades, bot state, cTrader connections/accounts, audit events);
+    legacy bridge columns added by ALTER TABLE without foreign keys are
+    cleaned explicitly."""
+    client_ip = (request.client.host if request.client else "unknown") or "unknown"
+    throttle_key = f"{user['email']}|{client_ip}"
+    wait = throttle_wait(throttle_key)
+    if wait:
+        raise HTTPException(
+            429,
+            f"Too many failed attempts. Try again in {wait} seconds.",
+            headers={"Retry-After": str(wait)},
+        )
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT password_hash FROM users WHERE id=%s",
+            (user["id"],),
+        ).fetchone()
+    if not row or not verify_password(body.password, row[0]):
+        record_login_failure(throttle_key)
+        raise HTTPException(401, "Password is incorrect")
+    clear_login_failure(throttle_key)
+    with connection() as conn:
+        with conn.transaction():
+            # Columns added later via ALTER TABLE carry no foreign key on
+            # older deployments; remove their rows explicitly.
+            conn.execute(
+                "DELETE FROM bridge_pairing_codes WHERE user_id=%s",
+                (user["id"],),
+            )
+            conn.execute(
+                "DELETE FROM bridge_credentials WHERE user_id=%s",
+                (user["id"],),
+            )
+            deleted = conn.execute(
+                "DELETE FROM users WHERE id=%s RETURNING id",
+                (user["id"],),
+            ).fetchone()
+            if not deleted:
+                raise HTTPException(404, "Account not found")
+    # The user's audit rows cascade away with the account, so log outside DB.
+    logging.getLogger("tradeguard.auth").warning(
+        "account deleted email=%s", user["email"]
+    )
+    return {
+        "deleted": True,
+        "message": "Account and all associated data deleted.",
+    }
+
 
 @router.post("/refresh")
 def refresh(body: RefreshRequest):

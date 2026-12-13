@@ -75,11 +75,12 @@ advertiser.
 
 - **View and revoke sessions:** Settings → Active sessions.
 - **Change password:** Settings (signs out other devices).
-- **Delete your account:** email the support address below with the
-  account email and the subject "Delete my account". We delete the
-  account and its data (except records we must retain by law) and
-  confirm when done. *(In-app deletion is planned; until then email is
-  the path.)*
+- **Delete your account:** in-app — Settings → **Danger zone → Delete
+  account**. Confirm with your password and the account plus all
+  associated data (sessions, settings, journal, trades, broker
+  connections) are permanently removed immediately. You can also email
+  the support address below with the account email and the subject
+  "Delete my account".
 - **Disconnect your broker:** revoke access from cTrader's side and/or
   remove the connection in the app; stored broker tokens then become
   unusable.
