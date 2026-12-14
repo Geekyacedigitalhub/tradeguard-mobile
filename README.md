@@ -84,6 +84,34 @@ Token encryption currently derives its key from `JWT_SECRET`. Keep this value st
 - Confirm the deployed FastAPI Cloud service is using the latest `main` revision. The Render service registered for this repository is suspended and should not be treated as the active API deployment.
 - Device-level testing is still required for app background/resume behavior, account display, and quote freshness.
 
+## Status update — 2026-12-10
+
+- **13 upgrade PRs merged (#43–#55)**, all CI-green: Expo SDK 58 (+ RN
+  0.88 / react-native-svg14), GitHub Actions majors, cTrader OAuth refresh
+  tokens with reuse detection,1-hour access-token TTL + session list,
+  Android16KB page-size + NDK 28.2, FastAPI CORS, release runbook, Play
+  Store listing pack, in-app account deletion, and web hosting for the
+  privacy policy.
+- **PR #4 reconciled and closed** — every feature it promised exists on
+  `main` in equal or stronger form (analysis in the PR comments); merging
+  it would have reverted two months of audit work.
+- **Security/audit posture:** backend suite **565 tests** green; npm
+  audit = 6 moderate (css-what ×3 runtime via react-native-svg, minimatch
+  ×2 build-time) deliberately unfixed — fixes require breaking majors,
+  rationale recorded in PR #50. No high/critical advisories.
+- **Release artifacts:** `app.json` version **0.5.8** / versionCode **23**;
+  store listing copy, Data Safety mapping, content-rating guidance,
+  feature graphic and512×512 icon all live in `docs/PLAY-LISTING.md` +
+  `assets/play/`.
+- **Web presence (informational only — the product is the mobile app):**
+  https://tradeguard-mobile.vercel.app/ serves the landing page and the
+  Play-required privacy policy (`/privacy.html`); no app UI is served.
+- **Still open (all user-side):** signing-key decision
+  (`docs/RELEASE-RUNBOOK.md` §1), backend deploy to FastAPI Cloud (§2 —
+  also enables web/API CORS), device smoke test (§3), broker-authorized
+  Demo validation, then the Play closed test (12 testers × 14 days).
+
+
 ## Status update — 2026-10-12
 
 - Latest `main` CI passed mobile TypeScript and backend compile checks at commit `51df0423fac296d9033dbe435de898b5189617fa` and the subsequent documentation update.

@@ -10,7 +10,7 @@ checklist. Cross-references [RELEASE-RUNBOOK.md](RELEASE-RUNBOOK.md).
 | App name | `TradeGuard: Demo Trading Bot` | 30 chars |
 | Short description | `Practice FX trading with an automated bot, live analysis and hard risk gates.` | 80 chars |
 | Full description | see below | 4,000 chars |
-| App icon | source: `assets/tradeguard-icon.png` (1024×1024) — export a **512×512** 32-bit PNG for Play | exactly 512×512 |
+| App icon | **ready**: `assets/play/icon-512.png` (512×512, exported from the1024 source) | exactly 512×512 |
 | Feature graphic | `assets/play/feature-graphic.png` (generated, ~1024×500) — replace with a designed version any time | 1024×500 |
 | Category | **Finance** | — |
 | Tags | trading, portfolio, education, utilities | — |
@@ -118,6 +118,51 @@ refresh.
 zone → Delete account (password-confirmed) calls `DELETE
 /v1/auth/account`; every user-scoped row cascades from `users`. Support
 email remains as a fallback.
+
+## Draft release notes (v0.5.8 — paste into "What's new")
+
+```
+Initial release of TradeGuard — the guarded way to practice automated trading.
+
+• Guarded Demo autopilot with hard risk gates: daily loss limit, max
+  drawdown, trading sessions and a one-tap emergency stop
+• Live quotes, charts and multi-timeframe analysis for FX, metals, crypto
+  and indices
+• Open positions with real broker prices, close-all, and a trading journal
+  that records why each trade was taken
+• Per-device session management, password change with sign-out-everywhere,
+  and in-app account deletion
+• Amplified-entry acknowledgement and risk-profile controls built in
+
+Requires a free cTrader account. Demo-first by design; Live trading is
+risk-capped. Not financial advice; markets involve risk of loss.
+```
+
+## Closed-test tester brief (paste into the tester invite / feedback page)
+
+**What TradeGuard is:** an Android app for practising automated trading on
+a **cTrader Demo** account with hard risk limits. Nothing you do in the
+test can lose real money.
+
+**Setup:** install from the closed-test link → open the app → *Create
+account* (any email + password ≥ 8 characters) → you're in.
+
+**Please try these four things (~10 minutes):**
+1. **Cockpit** — check the dashboard loads (equity/risk panels).
+2. **Markets + Intelligence** — open a couple of symbols, read one
+   analysis card.
+3. **Autopilot** — open the panel, read the risk gates (do NOT expect live
+   orders; Demo only).
+4. **Settings → Security** — find Active sessions and the Danger zone
+   (delete-account) panel.
+
+**Report problems via** Google Play's *Send feedback* on the test listing
+(or the support email below). Note: test tracks don't show public reviews —
+feedback goes through that channel only.
+
+**Test credentials for Play review:** register normally in-app (the app
+has sign-in; provide a working account in Play Console's test-credentials
+field).
 
 ## Closed testing plan (new personal accounts)
 

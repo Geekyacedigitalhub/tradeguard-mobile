@@ -1,6 +1,6 @@
 # TradeGuard Privacy Policy
 
-**Effective date:** 2026-12-11
+**Effective date:** 2026-12-10
 **Applies to:** the TradeGuard mobile/web application and its API
 (`tradeguard-api.fastapicloud.dev`).
 
