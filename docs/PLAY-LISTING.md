@@ -15,7 +15,7 @@ checklist. Cross-references [RELEASE-RUNBOOK.md](RELEASE-RUNBOOK.md).
 | Category | **Finance** | — |
 | Tags | trading, portfolio, education, utilities | — |
 | Contact email | your support address (required; also shown to testers) | — |
-| Privacy policy URL | host `docs/PRIVACY-POLICY.md` (e.g. GitHub Pages or in-app `public/`) — **required before submission** | — |
+| Privacy policy URL | `https://tradeguard-mobile.vercel.app/privacy.html` — **live**, served from `public/privacy.html` (Vercel project `tradeguard`) | — |
 
 ### Full description (draft, ~3,100 chars)
 
@@ -146,7 +146,8 @@ gate) → **Production**.
 - [ ] `version` / `versionCode` bumped for the release cut (currently
       `0.5.8` / `23` on main)
 - [ ] Play App Signing enrolled (runbook §5) — new keystore handled by Play
-- [ ] Privacy policy URL live
+- [x] Privacy policy URL live —
+      `https://tradeguard-mobile.vercel.app/privacy.html`
 - [ ]512×512 icon exported; feature graphic uploaded; screenshots captured
 - [ ] Data Safety + content rating + target audience forms submitted
 - [ ] Test credentials + feedback email added to the closed test
