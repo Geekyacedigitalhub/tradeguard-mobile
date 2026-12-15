@@ -126,14 +126,19 @@ On a real Android device (ideally also one Android 15+ phone):
 
 ## 4. Cut the release build
 
-1. Bump in `app.json`: `"version"` (currently `0.5.7`) and
-   `"android": { "versionCode": ... }` (currently `22` — every release must
+1. Bump in `app.json`: `"version"` (currently `0.5.8`) and
+   `"android": { "versionCode": ... }` (currently `23` — every release must
    increment it or Android treats it as the same release).
 2. Push to `main` — CI (`Android APK` workflow) builds the **signed release
-   APK**, verifies the signature, runs the 16KB alignment check (64-bit must
-   be clean), and uploads the `tradeguard-android-release-apk` artifact plus
-   a best-effort GitHub release.
-3. Install on the device: `adb install -r app-release.apk`.
+   APK** *and* the **Play App Bundle (`.aab`)** in one gradle run, verifies
+   both, runs the 16KB alignment check (64-bit must be clean), and uploads
+   the `tradeguard-android-release-apk` + `tradeguard-android-release-aab`
+   artifacts plus a best-effort GitHub release (APK + AAB attached).
+3. Device install (smoke test): `adb install -r app-release.apk`.
+4. **Play Console upload:** download the `.aab` from the
+   `tradeguard-android-release-aab` artifact and upload it to the closed
+   testing track. Play re-signs it via Play App Signing (§5) — the APK is
+   only for sideload/smoke testing.
 
 ---
 
@@ -143,5 +148,5 @@ On a real Android device (ideally also one Android 15+ phone):
   casually.
 - If you later publish to Google Play, enroll in **Play App Signing**
   (Play then holds the key; you upload with an upload key).
-- CI checks that matter on every future PR: backend tests (557), TypeScript,
-  APK build, TG16K (64-bit 16KB alignment), `npm audit` posture.
+- CI checks that matter on every future PR: backend tests (565), TypeScript,
+  APK + AAB build, TG16K (64-bit 16KB alignment), `npm audit` posture.

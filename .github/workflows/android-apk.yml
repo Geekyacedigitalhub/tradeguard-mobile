@@ -104,10 +104,12 @@ jobs:
           # intermittent runner-network failures (~80s exits) several times
           # in Dec 2026; every single manual rerun succeeded, so retry the
           # build in-place up to 3 attempts before failing the job.
+          # bundleRelease builds the Play-required App Bundle (.aab) in the
+          # same gradle invocation so both artifacts share one setup.
           attempt=1
-          until ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle-build.log; do
+          until ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee gradle-build.log; do
             if [ "$attempt" -ge 3 ]; then
-              echo "::error title=APK-BUILD::gradle assembleRelease failed after ${attempt} attempts"
+              echo "::error title=APK-BUILD::gradle assembleRelease/bundleRelease failed after ${attempt} attempts"
               exit 1
             fi
             echo "gradle build attempt ${attempt} failed — retrying in 15s"
@@ -172,6 +174,34 @@ jobs:
           name: tradeguard-android-release-apk
           path: |
             android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Verify App Bundle (required for Play Console)
+        id: aab
+        run: |
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          if [ ! -f "$AAB" ]; then
+            FOUND="$(ls android/app/build/outputs/bundle/release/*.aab 2>/dev/null | head -n1 || true)"
+            if [ -n "$FOUND" ]; then AAB="$FOUND"; fi
+          fi
+          if [ ! -f "$AAB" ]; then
+            echo "::error title=AAB-MISSING::No bundle under android/app/build/outputs/bundle/release/ — Play Console only accepts .aab uploads" >&2
+            exit 1
+          fi
+          SIZE="$(du -h "$AAB" | cut -f1)"
+          SHA="$(sha256sum "$AAB" | awk '{print $1}')"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "AAB: $AAB ($SIZE) sha256=$SHA"
+          cp "$AAB" "TradeGuard-v$(node -p "require('./package.json').version").aab"
+
+      - name: Upload App Bundle artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: tradeguard-android-release-aab
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
 
@@ -268,6 +298,12 @@ jobs:
             --title "TradeGuard ${VER}" \
             --notes "$NOTES"; then
             echo "DIRECT DOWNLOAD: https://github.com/${GITHUB_REPOSITORY}/releases/download/${VER}/${ASSET}"
+            # Best-effort: also attach the Play App Bundle.
+            AABASSET="TradeGuard-${VER}.aab"
+            if [ -f "$AABASSET" ]; then
+              gh release upload "$VER" "$AABASSET" --clobber \
+                || echo "AAB release upload failed; the run artifact still contains it."
+            fi
           else
             echo "Release publish not permitted in this event context; the run artifact above still contains the APK."
           fi

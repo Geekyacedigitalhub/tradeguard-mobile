@@ -190,6 +190,9 @@ gate) → **Production**.
 - [ ] Device smoke test passed (runbook §3)
 - [ ] `version` / `versionCode` bumped for the release cut (currently
       `0.5.8` / `23` on main)
+- [ ] `.aab` downloaded from CI (`tradeguard-android-release-aab`
+      artifact) and uploaded to the Play Console track — Play only accepts
+      bundles, not APKs
 - [ ] Play App Signing enrolled (runbook §5) — new keystore handled by Play
 - [x] Privacy policy URL live —
       `https://tradeguard-mobile.vercel.app/privacy.html`
