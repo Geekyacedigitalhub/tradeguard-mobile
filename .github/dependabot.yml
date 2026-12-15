@@ -1,0 +1,62 @@
+# Dependabot: keep dependencies moving without manual audit sessions.
+# Opens PRs only — never auto-merges; each PR runs the full CI suite.
+version: 2
+updates:
+  # Frontend / Expo (root package.json)
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    # Expo SDK pairing is validated against bundledNativeModules.json in
+    # this repo (see docs/AUDIT-2026-12-10.md); let majors through as PRs
+    # but keep them separate from routine patch/minor noise.
+    groups:
+      expo-minor-patch:
+        patterns:
+          - "expo*"
+          - "react-native*"
+          - "@expo/*"
+        update-types:
+          - "minor"
+          - "patch"
+      npm-minor-patch:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "expo*"
+          - "react-native*"
+          - "@expo/*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # GitHub Actions (workflow action majors are released rarely; weekly is fine)
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+
+  # Backend (backend/requirements.txt)
+  - package-ecosystem: pip
+    directory: "/backend"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    groups:
+      backend-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
