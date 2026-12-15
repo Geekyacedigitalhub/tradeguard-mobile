@@ -14,6 +14,26 @@ updates:
     # Expo SDK pairing is validated against bundledNativeModules.json in
     # this repo (see docs/AUDIT-2026-12-10.md); let majors through as PRs
     # but keep them separate from routine patch/minor noise.
+    ignore:
+      # react-native/expo move in lockstep with SDK upgrades — patches only.
+      # Minors/majors are deliberate SDK-level work (#45); Dependabot's first
+      # pass (#60) tried react-native 0.88→0.89 against SDK58 and failed.
+      - dependency-name: "expo*"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      - dependency-name: "react-native*"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      - dependency-name: "@expo/*"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      # TypeScript 7 = standing hold for this project (closed #64).
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
     groups:
       expo-minor-patch:
         patterns:
