@@ -100,7 +100,20 @@ jobs:
         # 2026-10-28. The APK uses the src/api.ts default base URL.
         run: |
           set -o pipefail
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle-build.log
+          # Gradle bootstrap (distribution/dependency downloads) has hit
+          # intermittent runner-network failures (~80s exits) several times
+          # in Dec 2026; every single manual rerun succeeded, so retry the
+          # build in-place up to 3 attempts before failing the job.
+          attempt=1
+          until ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle-build.log; do
+            if [ "$attempt" -ge 3 ]; then
+              echo "::error title=APK-BUILD::gradle assembleRelease failed after ${attempt} attempts"
+              exit 1
+            fi
+            echo "gradle build attempt ${attempt} failed — retrying in 15s"
+            attempt=$((attempt + 1))
+            sleep 15
+          done
 
       - name: Verify APK integrity + signature + metadata
         id: apk
