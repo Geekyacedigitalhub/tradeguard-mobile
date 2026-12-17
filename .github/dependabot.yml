@@ -64,7 +64,7 @@ updates:
     commit-message:
       prefix: "ci"
 
-  # Backend (backend/requirements.txt)
+  # Backend (backend/requirements.txt + pyproject.toml)
   - package-ecosystem: pip
     directory: "/backend"
     schedule:
@@ -80,3 +80,12 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Upstream-blocked (verified 2026-12-10): ctrader-open-api hard-pins
+      # pyOpenSSL==24.1.0 + Twisted==24.3.0 (still true in latest 0.9.3),
+      # and pyOpenSSL 24.1.0 requires cryptography>=41.0.5,<43. crypto 43+
+      # therefore cannot co-install with the cTrader OAuth/TLS stack (#62).
+      # Ignore only >=43 so security updates within the reachable 42.x range
+      # keep flowing; remove this rule when ctrader-open-api relaxes its pins.
+      - dependency-name: "cryptography"
+        versions: [">=43"]
