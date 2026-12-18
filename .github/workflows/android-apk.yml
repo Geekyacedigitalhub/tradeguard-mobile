@@ -294,16 +294,27 @@ jobs:
           Built from ${GITHUB_SHA} - run ${GITHUB_RUN_ID}
           Size: ${{ steps.apk.outputs.size }} - SHA256: ${{ steps.apk.outputs.sha }}
           Requires Android 7.0 (API 24) or newer."
-          if gh release create "$VER" "$ASSET" \
+          AABASSET="TradeGuard-${VER}.aab"
+          if gh release view "$VER" > /dev/null 2>&1; then
+            # Release already exists (version re-used across builds): refresh
+            # its assets in place so the direct-download link always serves
+            # the newest build of this version.
+            gh release upload "$VER" "$ASSET" --clobber
+            if [ -f "$AABASSET" ]; then
+              gh release upload "$VER" "$AABASSET" --clobber \
+                || echo "AAB release upload failed; the run artifact still contains it."
+            fi
+          elif gh release create "$VER" "$ASSET" \
             --title "TradeGuard ${VER}" \
             --notes "$NOTES"; then
-            echo "DIRECT DOWNLOAD: https://github.com/${GITHUB_REPOSITORY}/releases/download/${VER}/${ASSET}"
             # Best-effort: also attach the Play App Bundle.
-            AABASSET="TradeGuard-${VER}.aab"
             if [ -f "$AABASSET" ]; then
               gh release upload "$VER" "$AABASSET" --clobber \
                 || echo "AAB release upload failed; the run artifact still contains it."
             fi
           else
             echo "Release publish not permitted in this event context; the run artifact above still contains the APK."
+          fi
+          if gh release view "$VER" > /dev/null 2>&1; then
+            echo "DIRECT DOWNLOAD: https://github.com/${GITHUB_REPOSITORY}/releases/download/${VER}/${ASSET}"
           fi
