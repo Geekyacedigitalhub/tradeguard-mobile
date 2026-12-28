@@ -3,10 +3,10 @@ name = "tradeguard-api"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "fastapi==0.168.1",
-  "uvicorn[standard]==0.57.0",
+  "fastapi==0.168.4",
+  "uvicorn[standard]==0.58.0",
   "pydantic==2.14.4",
-  "psycopg[binary]==3.3.10",
+  "psycopg[binary]==3.3.11",
   "httpx==0.29.0",
   "cryptography==42.0.8",
   "ctrader-open-api==0.9.2",
